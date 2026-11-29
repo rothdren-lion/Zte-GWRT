@@ -1,27 +1,19 @@
 #!/bin/sh
 # ---------------------------------------------------------------------------
-# gwrt-mk-sg350h-config.sh — 生成 STAR SG350H (ZTE ZX279133) 的 GWRT 固件配置
+# gwrt-mk-zte-config.sh (原 gwrt-mk-sg350h-config.sh)
+# 生成 ZTE ZX279133 全机型 GWRT 固件配置
 #
 # 用法：
 #   sh gwrt-mk-sg350h-config.sh
-#   VER=261129-01 sh gwrt-mk-sg350h-config.sh
+#   VER=261130-01 sh gwrt-mk-sg350h-config.sh
 #
-# 目标：star_sg350h（XG-PON/GPON/EPON 光猫，ZX279133 双核 A53，512 MiB）
+# 机型（target zte / zx279133）：
+#   star_sg350h, zte_f7005mv3, zte_g7615,
+#   zte_zxslc-sr1010, zte_zxslc-sr1010-max
 #
-# 【配置来源】
-#   参照 gwrt-mk-an7581-config.sh（AN7581 光猫）的插件思路，换成 ZTE 目标：
-#   - 保留 ZTE 官方 PON / NPU / SQM / IPTV 套件（由 target/linux/zte 的
-#     DEVICE_PACKAGES 与 target 配置自动带入，不在这里重复选）；
-#   - 加入 GWRT 主题及其运行依赖（gwrt-wifi-defaults / wifi-scripts）；
-#   - 加入主题流量卡所需的 bandix-plus（首页双栈流量唯一取样源）；
-#   - 加入 zram、dnsmasq-full、包管理界面等基础增强。
-#
-# 【体积预算】
-#   SG350H 为 32 MiB kernel 槽 + 211 MiB 共享 UBI，空间充足；本脚本不引入
-#   openclash / docker / podman / 大型代理等重包。
-#
-# 【不覆盖其它编译】
-#   只备份并重写本树 .config，不改 feeds、不改 target、不改其它 profile。
+# 插件按 AN7581 光猫配置思路，另加本机要求的：
+#   tv-adblock, easytier, route-tool, pon-info, daed, OAF, honk,
+#   samba4, gwrt-agent。mesh-led 不加入（各机型 LED 不同）。
 # ---------------------------------------------------------------------------
 set -e
 
@@ -29,13 +21,21 @@ TOP=$(cd "$(dirname "$0")" && pwd)
 cd "$TOP"
 
 VER=${VER:-$(date +%y%m%d)-01}
-OUT=${OUT:-$TOP/configs/config.sg350h-$VER}
+MODE=${MODE:-full}
+case "$MODE" in
+full) DEF_DEVICES="star_sg350h zte_f7005mv3 zte_zxslc-sr1010-max" ;;
+small) DEF_DEVICES="zte_g7615 zte_zxslc-sr1010" ;;
+*) echo "ERROR: MODE=$MODE (full|small)" >&2; exit 1 ;;
+esac
+OUT=${OUT:-$TOP/configs/config.zte-$VER-$MODE}
 BAK="$TOP/.config.bak-$(date +%Y%m%d-%H%M%S)"
 
-DEVICE=${DEVICE:-star_sg350h}
 SUB=${SUB:-zx279133}
+DEVICES=${DEVICES:-$DEF_DEVICES}
 
-echo "==> 目标: zte / $SUB / $DEVICE"
+echo "==> 模式: $MODE"
+echo "==> 目标: zte / $SUB"
+echo "==> 机型: $DEVICES"
 echo "==> 输出: $OUT"
 
 # --- 0. 备份现有 .config ----------------------------------------------------
@@ -55,16 +55,20 @@ CONFIG_TARGET_zte=y
 CONFIG_TARGET_zte_${SUB}=y
 CONFIG_TARGET_MULTI_PROFILE=y
 CONFIG_TARGET_PER_DEVICE_ROOTFS=y
-CONFIG_TARGET_DEVICE_zte_${SUB}_DEVICE_${DEVICE}=y
 CONFIG_IMAGEOPT=y
 CONFIG_VERSIONOPT=y
-CONFIG_VERSION_DIST="ImmortalWrt"
+CONFIG_VERSION_DIST="GWRT"
+CONFIG_VERSION_MANUFACTURER="GWRT"
 CONFIG_VERSION_NUMBER="$VER"
 CONFIG_VERSION_CODE="r0-$VER"
 CONFIG_VERSION_FILENAMES=y
 CONFIG_LUCI_LANG_zh_Hans=y
 CONFIG_PACKAGE_luci=y
 EOF
+
+for d in $DEVICES; do
+	echo "CONFIG_TARGET_DEVICE_zte_${SUB}_DEVICE_${d}=y" >>"$OUT"
+done
 
 cp "$OUT" "$TOP/.config"
 
@@ -91,14 +95,33 @@ unset_pkg() {
 	echo "  - $sym"
 }
 
-echo "[sg350h] GWRT 主题与依赖:"
+# 通用 CONFIG_* 开关（内核选项等）
+set_opt() {
+	sym=$1
+	grep -q "^${sym}=y$" "$TOP/.config" && return 0
+	if grep -q "^# ${sym} is not set$" "$TOP/.config"; then
+		sed -i "s|^# ${sym} is not set$|${sym}=y|" "$TOP/.config"
+	else
+		echo "${sym}=y" >>"$TOP/.config"
+	fi
+	echo "  * ${sym}=y"
+}
+
+unset_opt() {
+	sym=$1
+	grep -q "^# ${sym} is not set$" "$TOP/.config" && return 0
+	sed -i "s|^${sym}=y$|# ${sym} is not set|" "$TOP/.config"
+	echo "  * # ${sym} is not set"
+}
+
+echo "[zte] GWRT 主题与依赖:"
 for p in \
 	luci-theme-gwrt \
 	gwrt-wifi-defaults ; do
 	add_pkg "$p"
 done
 
-echo "[sg350h] 主题流量卡数据源:"
+echo "[zte] 主题流量卡数据源:"
 for p in \
 	bandix-plus \
 	luci-app-bandix-plus \
@@ -106,7 +129,7 @@ for p in \
 	add_pkg "$p"
 done
 
-echo "[sg350h] ZTE 光猫插件（部分已随 DEVICE_PACKAGES 带入）:"
+echo "[zte] ZTE PON / NPU / SQM 套件:"
 for p in \
 	kmod-zte-direct-ge \
 	luci-app-zte-pon \
@@ -118,7 +141,75 @@ for p in \
 	add_pkg "$p"
 done
 
-echo "[sg350h] 基础增强:"
+echo "[zte] GWRT 广告拦截与 agent:"
+for p in \
+	gwrt-tv-adblock \
+	luci-app-gwrt-tvadblock \
+	gwrt-agent ; do
+	add_pkg "$p"
+done
+
+echo "[zte] EasyTier:"
+for p in \
+	easytier \
+	luci-app-easytier \
+	luci-i18n-easytier-zh-cn ; do
+	add_pkg "$p"
+done
+
+echo "[zte] 工具 / PON 信息 / 分区工具:"
+for p in \
+	luci-app-route-tool \
+	luci-app-pon-info ; do
+	add_pkg "$p"
+done
+
+if [ "$MODE" = full ]; then
+echo "[zte] daed:"
+for p in \
+	daed \
+	luci-app-daed \
+	luci-i18n-daed-zh-cn ; do
+	add_pkg "$p"
+done
+fi
+
+echo "[zte] OAF (appfilter + kmod-oaf + LuCI):"
+for p in \
+	appfilter \
+	kmod-oaf \
+	luci-app-oaf \
+	luci-i18n-oaf-zh-cn ; do
+	add_pkg "$p"
+done
+
+if [ "$MODE" = full ]; then
+echo "[zte] honk:"
+for p in \
+	honk \
+	luci-app-honk \
+	luci-lib-daeuniverse \
+	vmlinux-btf-builtin ; do
+	add_pkg "$p"
+done
+
+echo "[zte] Samba4 与文件系统:"
+for p in \
+	samba4-server \
+	luci-app-samba4 \
+	luci-i18n-samba4-zh-cn \
+	kmod-fs-ext4 \
+	kmod-fs-exfat \
+	kmod-fs-vfat \
+	kmod-fs-ntfs3 \
+	kmod-nls-utf8 \
+	e2fsprogs \
+	automount ; do
+	add_pkg "$p"
+done
+fi
+
+echo "[zte] 基础增强:"
 for p in \
 	dnsmasq-full \
 	firewall4 \
@@ -132,8 +223,27 @@ for p in \
 	add_pkg "$p"
 done
 
-echo "[sg350h] 清除（体积/无关重包）:"
+unset_opt CONFIG_TARGET_ROOTFS_INITRAMFS
+
+if [ "$MODE" = full ]; then
+echo "[zte] 内核 BPF/BTF（daed、honk 需要）:"
+set_opt CONFIG_KERNEL_DEBUG_INFO
+unset_opt CONFIG_KERNEL_DEBUG_INFO_REDUCED
+set_opt CONFIG_KERNEL_DEBUG_INFO_BTF
+set_opt CONFIG_KERNEL_BPF_EVENTS
+set_opt CONFIG_KERNEL_XDP_SOCKETS
+else
+echo "[zte] 精简内核（无 BTF，适配 8M/41M 槽）:"
+unset_opt CONFIG_KERNEL_DEBUG_INFO
+unset_opt CONFIG_KERNEL_DEBUG_INFO_BTF
+unset_opt CONFIG_KERNEL_DEBUG_INFO_BTF_MODULES
+unset_opt CONFIG_KERNEL_BPF_EVENTS
+unset_opt CONFIG_KERNEL_XDP_SOCKETS
+fi
+
+echo "[zte] 清除（体积/无关重包/冲突包）:"
 for p in \
+	dnsmasq \
 	firewall \
 	ip-tiny \
 	openclash \
@@ -150,13 +260,45 @@ for p in \
 	unset_pkg "$p"
 done
 
-# --- 4. 再次 defconfig 并保存 ------------------------------------------------
+# --- 4. 再次 defconfig，并确认关键选项没有被丢弃 ----------------------------
 make defconfig >/dev/null
+
+need_pkg() {
+	sym=$1
+	grep -q "^CONFIG_PACKAGE_${sym}=y$" "$TOP/.config" || {
+		echo "ERROR: 选项被丢弃: CONFIG_PACKAGE_${sym}" >&2
+		exit 1
+	}
+}
+need_opt() {
+	sym=$1
+	if grep -q "^# ${sym} is not set$" "$TOP/.config"; then
+		echo "ERROR: 选项未生效: ${sym}" >&2
+		exit 1
+	fi
+}
+
+for p in \
+	luci-theme-gwrt bandix-plus gwrt-agent gwrt-tv-adblock \
+	easytier luci-app-easytier luci-app-route-tool luci-app-pon-info \
+	appfilter kmod-oaf luci-app-oaf \
+	dnsmasq-full firewall4 ip-full ; do
+	need_pkg "$p"
+done
+if [ "$MODE" = full ]; then
+	for p in daed luci-app-daed honk luci-app-honk samba4-server luci-app-samba4; do
+		need_pkg "$p"
+	done
+	need_opt CONFIG_KERNEL_DEBUG_INFO_BTF
+fi
+
 cp "$TOP/.config" "$OUT"
 
 echo
 echo "==> 完成: $OUT"
 echo "==> 设备: $(grep -c '^CONFIG_TARGET_DEVICE_zte_.*=y$' "$OUT") 个"
+echo "==> 设备列表:"
+grep '^CONFIG_TARGET_DEVICE_zte_.*=y$' "$OUT" | sed 's/^/    /'
 echo "==> PON:  $(grep -E '^CONFIG_PACKAGE_(kmod-zte|zte-pon|luci-app-zte)' "$OUT" | tr '\n' ' ')"
 echo "==> 主题: $(grep -E '^CONFIG_PACKAGE_(luci-theme-gwrt|gwrt-wifi-defaults|bandix-plus|luci-app-bandix-plus)' "$OUT" | tr '\n' ' ')"
 echo "==> 体积预算检查（下面应为空）:"

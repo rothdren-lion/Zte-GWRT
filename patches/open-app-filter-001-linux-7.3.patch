@@ -1,0 +1,255 @@
+--- a/oaf/src/af_client.c
++++ b/oaf/src/af_client.c
+@@ -7,6 +7,7 @@
+ #include <linux/version.h>
+ #include <net/tcp.h>
+ #include <linux/netfilter.h>
++#include <linux/netfilter_ipv4.h>
+ #include <net/netfilter/nf_conntrack.h>
+ #include <net/netfilter/nf_conntrack_acct.h>
+ #include <linux/skbuff.h>
+@@ -574,7 +575,7 @@
+ #if LINUX_VERSION_CODE >= KERNEL_VERSION(4, 15, 0)
+ static void client_timer_handler(struct timer_list *t)
+ {
+-    af_client_info_t *client = from_timer(client, t, client_timer);
++    af_client_info_t *client = timer_container_of(client, t, client_timer);
+ #else
+ static void client_timer_handler(unsigned long data)
+ {
+@@ -623,7 +624,7 @@
+         return;
+     }
+     
+-    del_timer_sync(&client->client_timer);
++    timer_delete_sync(&client->client_timer);
+ }
+ 
+ 
+--- a/oaf/src/af_client_fs.c
++++ b/oaf/src/af_client_fs.c
+@@ -204,7 +204,7 @@
+ 		visiting_app = node->visiting.visiting_app;
+ 	}
+ 	if ( af_get_timestamp_sec()  - node->visiting.url_time < 120 ){
+-		strncpy(visiting_url, node->visiting.visiting_url, sizeof(visiting_url));
++		strscpy(visiting_url, node->visiting.visiting_url, sizeof(visiting_url));
+ 	}
+ 	else{
+ 		strcpy(visiting_url, "none");
+--- a/oaf/src/af_utils.c
++++ b/oaf/src/af_utils.c
+@@ -55,7 +55,7 @@
+ 	if ((s != start) || (bk != last))
+ 	{
+ 		len = last - start + 1;
+-		strncpy(s, start, len);
++		strscpy(s, start, len);
+ 		s[len] = '\0';
+ 	}
+ 	return s;
+@@ -80,7 +80,7 @@
+ 		len = MAX_DUMP_STR_LEN - 1;
+ 	}
+ 	printk("%s: ",name);
+-	strncpy(buf, p, len);
++	strscpy(buf, p, len);
+ 	printk("[%s]\n", buf);
+ }
+ int isprint_char(unsigned char c)
+--- a/oaf/src/app_filter.c
++++ b/oaf/src/app_filter.c
+@@ -104,7 +104,7 @@
+ 			if (*p == '|')
+ 			{
+ 				memset(pos, 0x0, sizeof(pos));
+-				strncpy(pos, begin, p - begin);
++				strscpy(pos, begin, p - begin);
+ 				k_sscanf(pos, "%d:%x", &index, &value);
+ 				begin = p + 1;
+ 				node->pos_info[node->pos_num].pos = index;
+@@ -114,7 +114,7 @@
+ 		}
+ 
+ 		if (begin != dict)
+-			strncpy(pos, begin, p - begin);
++			strscpy(pos, begin, p - begin);
+ 		else
+ 			strcpy(pos, dict);
+ 
+@@ -204,7 +204,7 @@
+ 		if (*p != '|')
+ 			continue;
+ 		memset(one_port_buf, 0x0, sizeof(one_port_buf));
+-		strncpy(one_port_buf, begin, p - begin);
++		strscpy(one_port_buf, begin, p - begin);
+ 		if (0 == parse_range_value(one_port_buf, &info->range_list[info->num]))
+ 		{
+ 			info->num++;
+@@ -213,7 +213,7 @@
+ 		begin = p + 1;
+ 	}
+ 	memset(one_port_buf, 0x0, sizeof(one_port_buf));
+-	strncpy(one_port_buf, begin, p - begin);
++	strscpy(one_port_buf, begin, p - begin);
+ 	if (0 == parse_range_value(one_port_buf, &info->range_list[info->num]))
+ 	{
+ 		info->num++;
+@@ -297,30 +297,30 @@
+ 		{
+ 
+ 		case AF_PROTO_PARAM_INDEX:
+-			strncpy(proto_str, begin, p - begin);
++			strscpy(proto_str, begin, p - begin);
+ 			break;
+ 		case AF_SRC_PORT_PARAM_INDEX:
+-			strncpy(src_port_str, begin, p - begin);
++			strscpy(src_port_str, begin, p - begin);
+ 			break;
+ 		case AF_DST_PORT_PARAM_INDEX:
+-			strncpy(dst_port_str, begin, p - begin);
++			strscpy(dst_port_str, begin, p - begin);
+ 			break;
+ 
+ 		case AF_HOST_URL_PARAM_INDEX:
+-			strncpy(host_url, begin, p - begin);
++			strscpy(host_url, begin, p - begin);
+ 			break;
+ 
+ 		case AF_REQUEST_URL_PARAM_INDEX:
+-			strncpy(request_url, begin, p - begin);
++			strscpy(request_url, begin, p - begin);
+ 			break;
+ 		case AF_DICT_PARAM_INDEX:
+-			strncpy(dict, begin, p - begin);
++			strscpy(dict, begin, p - begin);
+ 			break;
+ 		case AF_STR_PARAM_INDEX:
+-			strncpy(search_str, begin, p - begin);
++			strscpy(search_str, begin, p - begin);
+ 			break;
+ 		case AF_IGNORE_PARAM_INDEX:
+-			strncpy(tmp_buf, begin, p - begin);
++			strscpy(tmp_buf, begin, p - begin);
+ 			ignore = k_atoi(tmp_buf);
+ 			break;
+ 		}
+@@ -330,11 +330,11 @@
+ 
+ 	// old version
+ 	if (param_num == AF_DICT_PARAM_INDEX){
+-		strncpy(dict, begin, p - begin);
++		strscpy(dict, begin, p - begin);
+ 	}
+ 	// new version
+ 	if (param_num == AF_IGNORE_PARAM_INDEX){
+-		strncpy(tmp_buf, begin, p - begin);
++		strscpy(tmp_buf, begin, p - begin);
+ 		ignore = k_atoi(tmp_buf);
+ 	}
+ 
+@@ -384,7 +384,7 @@
+ 	}
+ 
+ 	if (pos && len)
+-		strncpy(feature_buf, pos, len);
++		strscpy(feature_buf, pos, len);
+ 	memset(feature, 0x0, sizeof(feature));
+ 	p = feature_buf;
+ 	begin = feature_buf;
+@@ -394,7 +394,7 @@
+ 		if (*p == ',')
+ 		{
+ 			memset(feature, 0x0, sizeof(feature));
+-			strncpy((char *)feature, begin, p - begin);
++			strscpy((char *)feature, begin, p - begin);
+ 
+ 			add_app_feature(app_id, app_name, feature);
+ 			begin = p + 1;
+@@ -403,7 +403,7 @@
+ 	if (p != begin)
+ 	{
+ 		memset(feature, 0x0, sizeof(feature));
+-		strncpy((char *)feature, begin, p - begin);
++		strscpy((char *)feature, begin, p - begin);
+ 		add_app_feature(app_id, app_name, feature);
+ 	}
+ }
+@@ -478,7 +478,7 @@
+ 				continue;
+ 			}
+ 			memset(line, 0x0, sizeof(line));
+-			strncpy(line, begin, p - begin);
++			strscpy(line, begin, p - begin);
+ 			af_init_feature(line);
+ 			begin = p + 1;
+ 		}
+@@ -489,7 +489,7 @@
+ 		if (p - begin < MIN_FEATURE_LINE_LEN || p - begin > MAX_FEATURE_LINE_LEN)
+ 			return 0;
+ 		memset(line, 0x0, sizeof(line));
+-		strncpy(line, begin, p - begin);
++		strscpy(line, begin, p - begin);
+ 		af_init_feature(line);
+ 		begin = p + 1;
+ 	}
+@@ -518,7 +518,7 @@
+ 		printk("warn, feature data len = %d\n", len);
+ 		return;
+ 	}
+-	strncpy(feature, data, len);
++	strscpy(feature, data, len);
+ 	AF_INFO("add feature %s\n", feature);
+ 	af_init_feature(feature);
+ }
+@@ -898,16 +898,16 @@
+ 	if (flow->https.match == AF_TRUE && flow->https.url_pos)
+ 	{
+ 		if (flow->https.url_len >= MAX_URL_MATCH_LEN)
+-			strncpy(reg_url_buf, flow->https.url_pos, MAX_URL_MATCH_LEN - 1);
++			strscpy(reg_url_buf, flow->https.url_pos, MAX_URL_MATCH_LEN - 1);
+ 		else
+-			strncpy(reg_url_buf, flow->https.url_pos, flow->https.url_len);
++			strscpy(reg_url_buf, flow->https.url_pos, flow->https.url_len);
+ 	}
+ 	else if (flow->http.match == AF_TRUE && flow->http.host_pos)
+ 	{
+ 		if (flow->http.host_len >= MAX_URL_MATCH_LEN)
+-			strncpy(reg_url_buf, flow->http.host_pos, MAX_URL_MATCH_LEN - 1);
++			strscpy(reg_url_buf, flow->http.host_pos, MAX_URL_MATCH_LEN - 1);
+ 		else
+-			strncpy(reg_url_buf, flow->http.host_pos, flow->http.host_len);
++			strscpy(reg_url_buf, flow->http.host_pos, flow->http.host_len);
+ 	}
+ 	if (strlen(reg_url_buf) > 0 && strlen(node->host_url) > 0 && regexp_match(node->host_url, reg_url_buf))
+ 	{
+@@ -921,9 +921,9 @@
+ 	{
+ 		memset(reg_url_buf, 0x0, sizeof(reg_url_buf));
+ 		if (flow->http.url_len >= MAX_URL_MATCH_LEN)
+-			strncpy(reg_url_buf, flow->http.url_pos, MAX_URL_MATCH_LEN - 1);
++			strscpy(reg_url_buf, flow->http.url_pos, MAX_URL_MATCH_LEN - 1);
+ 		else
+-			strncpy(reg_url_buf, flow->http.url_pos, flow->http.url_len);
++			strscpy(reg_url_buf, flow->http.url_pos, flow->http.url_len);
+ 		if (strlen(reg_url_buf) > 0 && strlen(node->request_url) && regexp_match(node->request_url, reg_url_buf))
+ 		{
+ 			AF_DEBUG("match request:%s   reg:%s appid=%d\n",
+@@ -990,7 +990,7 @@
+ 				AF_LMT_INFO("match feature, appid=%d, feature = %s\n", node->app_id, node->feature);
+ 				flow->app_id = node->app_id;
+ 				flow->feature = node;
+-				strncpy(flow->app_name, node->app_name, sizeof(flow->app_name) - 1);
++				strscpy(flow->app_name, node->app_name, sizeof(flow->app_name) - 1);
+ 				feature_list_read_unlock();
+ 				return AF_TRUE;
+ 			}
+@@ -1565,7 +1565,7 @@
+ 
+ void fini_oaf_timer(void)
+ {
+-	del_timer_sync(&oaf_timer);
++	timer_delete_sync(&oaf_timer);
+ 	AF_INFO("del oaf timer...ok");
+ }
+ 
