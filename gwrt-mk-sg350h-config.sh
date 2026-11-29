@@ -56,7 +56,11 @@ CONFIG_TARGET_zte_${SUB}=y
 CONFIG_TARGET_MULTI_PROFILE=y
 CONFIG_TARGET_PER_DEVICE_ROOTFS=y
 CONFIG_TARGET_DEVICE_zte_${SUB}_DEVICE_${DEVICE}=y
+CONFIG_IMAGEOPT=y
+CONFIG_VERSIONOPT=y
+CONFIG_VERSION_DIST="ImmortalWrt"
 CONFIG_VERSION_NUMBER="$VER"
+CONFIG_VERSION_CODE="r0-$(git rev-parse --short HEAD 2>/dev/null || echo gwrt)"
 CONFIG_VERSION_FILENAMES=y
 CONFIG_LUCI_LANG_zh_Hans=y
 CONFIG_PACKAGE_luci=y
@@ -117,6 +121,8 @@ done
 echo "[sg350h] 基础增强:"
 for p in \
 	dnsmasq-full \
+	firewall4 \
+	ip-full \
 	kmod-zram \
 	zram-swap \
 	block-mount \
@@ -128,6 +134,8 @@ done
 
 echo "[sg350h] 清除（体积/无关重包）:"
 for p in \
+	firewall \
+	ip-tiny \
 	openclash \
 	luci-app-openclash \
 	gecoosac \
