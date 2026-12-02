@@ -6,6 +6,7 @@
 # 用法：
 #   sh gwrt-mk-sg350h-config.sh
 #   VER=261130-01 sh gwrt-mk-sg350h-config.sh
+#   MODE=test sh gwrt-mk-sg350h-config.sh   # star_sg350h + zte_f7005mv3
 #
 # 机型（target zte / zx279133）：
 #   star_sg350h, zte_f7005mv3, zte_g7615,
@@ -25,7 +26,8 @@ MODE=${MODE:-full}
 case "$MODE" in
 full) DEF_DEVICES="star_sg350h zte_f7005mv3 zte_zxslc-sr1010-max" ;;
 small) DEF_DEVICES="zte_g7615 zte_zxslc-sr1010" ;;
-*) echo "ERROR: MODE=$MODE (full|small)" >&2; exit 1 ;;
+test) DEF_DEVICES="star_sg350h zte_f7005mv3" ;;
+*) echo "ERROR: MODE=$MODE (full|small|test)" >&2; exit 1 ;;
 esac
 OUT=${OUT:-$TOP/configs/config.zte-$VER-$MODE}
 BAK="$TOP/.config.bak-$(date +%Y%m%d-%H%M%S)"

@@ -3,6 +3,7 @@
 'require dom';
 'require fs';
 'require poll';
+'require rpc';
 'require ui';
 'require uci';
 'require form';
@@ -45,6 +46,38 @@ function execIptvCtl(subcmd) {
 			throw new Error((parsed && parsed.error) || err || out.trim() || ('zte-iptv-ctl 退出码 ' + code));
 
 		return parsed || { ok: true, raw: out };
+	});
+}
+
+var callUciCommit = rpc.declare({
+	object: 'uci',
+	method: 'commit',
+	params: [ 'config' ],
+	reject: true
+});
+
+var callUciRevert = rpc.declare({
+	object: 'uci',
+	method: 'revert',
+	params: [ 'config' ],
+	reject: true
+});
+
+function commitPackageUci(pkgName) {
+	return uci.changes().then(function(changes) {
+		if (!changes || !Array.isArray(changes[pkgName]) || !changes[pkgName].length)
+			return null;
+		return callUciCommit(pkgName);
+	});
+}
+
+function revertPackageUci(pkgName) {
+	return uci.changes().then(function(changes) {
+		if (!changes || !Array.isArray(changes[pkgName]) || !changes[pkgName].length)
+			return null;
+		return callUciRevert(pkgName);
+	}).catch(function() {
+		return null;
 	});
 }
 
@@ -920,6 +953,11 @@ return view.extend({
 			]);
 		}
 
+		var mcastIf = d.mcast_iface || 'any';
+		var igmpIf = d.igmp_iface || mcastIf;
+		var ucastIf = d.ucast_iface || 'any';
+		var hasSepIgmp = !!(d.igmp_iface && d.igmp_iface !== d.mcast_iface);
+
 		return E('div', { 'class': 'ziptv-status-card' }, [
 			E('div', { 'class': 'ziptv-header' }, [
 				E('div', { 'class': 'ziptv-title-row' }, [
@@ -952,16 +990,21 @@ return view.extend({
 					])
 				]),
 				E('div', { 'class': 'ziptv-tile' }, [
-					E('div', { 'class': 'ziptv-tile-label' }, _('双通道接口绑定 (组播 / 单播分离)')),
+					E('div', { 'class': 'ziptv-tile-label' },
+						hasSepIgmp
+							? _('三通道接口绑定 (组播 / IGMP / 单播)')
+							: _('双通道接口绑定 (组播 / 单播分离)')),
 					E('div', { 'class': 'ziptv-tile-main' },
 						msd.running
-							? ((d.mcast_iface || 'any') + ' / ' + (d.ucast_iface || 'any'))
+							? (hasSepIgmp
+								? (mcastIf + ' / ' + igmpIf + ' / ' + ucastIf)
+								: (mcastIf + ' / ' + ucastIf))
 							: _('自动跟随专网通道')),
 					E('div', { 'class': 'ziptv-tile-sub' },
 						msd.running
 							? _('环形缓冲：%d KiB · 预热突发：%d KiB · 在线：%s').format(
 								d.ring_kb || 0, d.precache_kb || 0, fmtDuration(d.uptime))
-							: _('双 VLAN 下自动将组播绑定至组播 VLAN，FCC/RTSP 绑定至 IPoE 单播专网口'))
+							: _('双 VLAN 下自动将组播绑定至组播 VLAN，FCC/RTSP 绑定至 IPoE 单播专网口，亦可独立指定 IGMP 上行口'))
 				]),
 				E('div', { 'class': 'ziptv-tile' }, [
 					E('div', { 'class': 'ziptv-tile-label' }, _('实时吞吐与并发流')),
@@ -1152,6 +1195,20 @@ return view.extend({
 		]);
 	},
 
+	applyStatusSnapshot: function(st) {
+		this.statusData = st;
+		if (this.lanPortsOpt && st && st.br_lan && Array.isArray(st.br_lan.all_ports))
+			this.lanPortsOpt.updatePortBadges('main', st.br_lan.all_ports);
+		if (this.navEl)
+			dom.content(this.navEl, this.renderTopNavCards(st));
+		if (this.bridgeStatusEl)
+			dom.content(this.bridgeStatusEl, this.renderBridgeStatusCard(st));
+		if (this.omcStatusEl)
+			dom.content(this.omcStatusEl, this.renderOmcStatusCard(st));
+		if (this.msdStatusEl)
+			dom.content(this.msdStatusEl, this.renderMsdStatusCard(st));
+	},
+
 	refreshStatus: function(isPoll) {
 		var self = this;
 		if (this.busyAction)
@@ -1162,17 +1219,7 @@ return view.extend({
 				return Promise.resolve();
 		}
 		return this.fetchStatus().then(function(st) {
-			self.statusData = st;
-			if (self.lanPortsOpt && st && st.br_lan && Array.isArray(st.br_lan.all_ports))
-				self.lanPortsOpt.updatePortBadges('main', st.br_lan.all_ports);
-			if (self.navEl)
-				dom.content(self.navEl, self.renderTopNavCards(st));
-			if (self.bridgeStatusEl)
-				dom.content(self.bridgeStatusEl, self.renderBridgeStatusCard(st));
-			if (self.omcStatusEl)
-				dom.content(self.omcStatusEl, self.renderOmcStatusCard(st));
-			if (self.msdStatusEl)
-				dom.content(self.msdStatusEl, self.renderMsdStatusCard(st));
+			self.applyStatusSnapshot(st);
 		});
 	},
 
@@ -1182,39 +1229,37 @@ return view.extend({
 			return Promise.resolve();
 
 		this.busyAction = true;
-		return mapObj.parse().then(function() {
+		return mapObj.save(function() {
 			uci.set(pkgName, 'main', 'enabled', '1');
-			return mapObj.save(null, true);
-		}).then(function() {
+		}, true).then(function() {
 			ui.showModal(modalTitle, [ E('p', { 'class': 'spinning' }, modalBody) ]);
-			return uci.save();
-		}).then(function() {
 			/*
-			 * Execute zte-iptv-ctl directly once without uci.apply(): zte-iptv-ctl
-			 * validates staged UCI delta, commits atomically under lock, and reloads
-			 * network/firewall/daemons in deterministic order without ucitrack double-fire.
+			 * Commit only the target package via ubus uci.commit so rpcd flushes
+			 * its per-session delta (/var/run/rpcd/uci-<sid>/) into /etc/config/
+			 * before CLI zte-iptv-ctl reads it, without uci.apply()'s rollback
+			 * timer race, zero-delta NO_DATA rejection, or cross-package bleed.
 			 */
+			return commitPackageUci(pkgName);
+		}).then(function() {
 			return execIptvCtl(ctlSubcmd);
 		}).then(function() {
 			ui.hideModal();
 			self.busyAction = false;
 			ui.addNotification(null, E('p', okMsg));
-			return uci.unload(pkgName).then(function() {
-				return Promise.all([
-					uci.load(pkgName),
-					syncUiChangesIndicator(),
-					self.fetchStatus()
-				]);
-			}).then(function(res) {
+			uci.unload(pkgName);
+			return Promise.all([
+				uci.load(pkgName),
+				syncUiChangesIndicator(),
+				self.fetchStatus()
+			]).then(function(res) {
 				var st = res[2];
-				self.statusData = st;
 				if (pkgName === 'zte_msd' && st && st.msd) {
 					if (self.m3uBaseInput)
 						self.m3uBaseInput.value = getRouterStreamOrigin(st.msd);
 					if (self.m3uFccInput)
 						self.m3uFccInput.value = uci.get('zte_msd', 'main', 'default_fcc') || '';
 				}
-				return self.refreshStatus(false);
+				self.applyStatusSnapshot(st);
 			});
 		}).catch(function(err) {
 			ui.hideModal();
@@ -1232,17 +1277,19 @@ return view.extend({
 		this.busyAction = true;
 		ui.showModal(_('正在停用服务'), [ E('p', { 'class': 'spinning' }, _('正在停止守护进程并清理 fw4 动态规则，请稍候...')) ]);
 		execIptvCtl(ctlSubcmd).then(function() {
+			return revertPackageUci(pkgName);
+		}).then(function() {
 			ui.hideModal();
 			self.busyAction = false;
 			ui.addNotification(null, E('p', okMsg));
-			return uci.unload(pkgName).then(function() {
-				return Promise.all([ uci.load(pkgName), syncUiChangesIndicator() ]);
-			}).then(function() {
+			uci.unload(pkgName);
+			return Promise.all([ uci.load(pkgName), syncUiChangesIndicator() ]).then(function() {
 				return self.refreshStatus(false);
 			});
 		}).catch(function(err) {
 			ui.hideModal();
 			self.busyAction = false;
+			syncUiChangesIndicator();
 			ui.addNotification(null, E('p', _('操作失败：%s').format(err && err.message ? err.message : String(err))), 'error');
 		});
 	},
@@ -1273,24 +1320,28 @@ return view.extend({
 					'type': 'button',
 					'class': 'btn cbi-button cbi-button-reset',
 					'click': function() {
+						if (self.busyAction)
+							return;
 						self.busyAction = true;
 						ui.showModal(_('正在停用并归还端口'), [
 							E('p', { 'class': 'spinning' }, _('正在将端口归还至 br-lan 并清理专网配置，请稍候...'))
 						]);
 						execIptvCtl('disable').then(function(res) {
+							return revertPackageUci('zte_iptv').then(function() { return res; });
+						}).then(function(res) {
 							ui.hideModal();
 							self.busyAction = false;
 							var restored = (res && Array.isArray(res.restored_ports) && res.restored_ports.length)
 								? res.restored_ports.join(', ') : _('无需迁移（端口已在 br-lan）');
 							ui.addNotification(null, E('p', _('已停用专网桥连，端口归还结果：%s。').format(restored)));
-							return uci.unload('zte_iptv').then(function() {
-								return Promise.all([ uci.load('zte_iptv'), syncUiChangesIndicator() ]);
-							}).then(function() {
+							uci.unload('zte_iptv');
+							return Promise.all([ uci.load('zte_iptv'), syncUiChangesIndicator() ]).then(function() {
 								return self.refreshStatus(false);
 							});
 						}).catch(function(err) {
 							ui.hideModal();
 							self.busyAction = false;
+							syncUiChangesIndicator();
 							ui.addNotification(null, E('p', _('停用失败：%s').format(err && err.message ? err.message : String(err))), 'error');
 						});
 					}
@@ -1638,6 +1689,21 @@ return view.extend({
 		o.value('auto', _('自动跟随（锁定 IPoE 单播口 zte_iptv_wan）'));
 		o.value('zte_iptv_wan', _('IPTV 专网 IPoE 接口 (zte_iptv_wan)'));
 		o.default = 'auto';
+
+		o = s.taboption('hub', form.Value, 'igmp_iface', _('独立 IGMP 上行接口 (IGMP Control IF)'),
+			_('默认跟随上游组播接口；在部分双 VLAN 线路（如联通华为 OLT 要求从单播 VLAN 上行发 IGMP 报告、从组播 VLAN 下行收组播流）时，可设为 zte_iptv_wan 或手动填入设备名（如 pon.524），系统自动放行该接口入站 IGMP Query 且严禁回退公网 WAN。'));
+		o.value('auto', _('自动跟随组播接收接口（默认）'));
+		o.value('zte_iptv_wan', _('IPTV 专网 IPoE 接口 (zte_iptv_wan)'));
+		o.value('zte_iptv_mcast', _('独立组播 VLAN 接口 (zte_iptv_mcast)'));
+		o.value('br-iptv', _('专网桥接设备 (br-iptv)'));
+		o.default = 'auto';
+
+		o = s.taboption('hub', form.ListValue, 'igmp_version', _('IGMP 上行协议版本'),
+			_('按需在生效的 IGMP 上行接口上写入内核 force_igmp_version；部分双 VLAN 华为 OLT 仅识别 IGMPv2 报告时可设为强制 IGMPv2。'));
+		o.value('0', _('跟随系统默认（自动协商）'));
+		o.value('2', _('强制 IGMPv2'));
+		o.value('3', _('强制 IGMPv3'));
+		o.default = '0';
 
 		o = s.taboption('hub', form.ListValue, 'profile', _('环形缓冲区调优预设 (msd_lite Hub)'),
 			_('共享环形缓冲区让多台设备观看同一频道时仅拉取一路组播流；Wi-Fi 环境下观看 4K 50Mbps 高码率频道推荐使用「4K 高码率防抖预设」。'));

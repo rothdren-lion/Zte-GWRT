@@ -11,7 +11,7 @@ PKG_VERSION:=$(or $(EASYTIER_VERSION),2.6.4)
 PKG_RELEASE:=1
 
 LUCI_TITLE:=LuCI support for EasyTier
-LUCI_DEPENDS:=+TARGET_zte:kmod-npu-tun +!TARGET_zte:kmod-tun +luci-compat
+LUCI_DEPENDS:=+kmod-tun +luci-compat
 LUCI_PKGARCH:=all
 
 PKG_NAME:=luci-app-easytier

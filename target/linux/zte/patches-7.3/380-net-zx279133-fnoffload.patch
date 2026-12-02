@@ -300,7 +300,7 @@ Subject: [PATCH] net: zte: add ZX279133 flowtable offload frontend (VLAN, PPPoE,
 +}
 --- /dev/null
 +++ b/drivers/net/ethernet/zte/zx279133-offload.c
-@@ -0,0 +1,2879 @@
+@@ -0,0 +1,2885 @@
 +// SPDX-License-Identifier: GPL-2.0-only
 +/* ZTE ZX279133 NPPT IPv4/IPv6 flow-table offload. */
 +
@@ -1632,14 +1632,14 @@ Subject: [PATCH] net: zte: add ZX279133 flowtable offload frontend (VLAN, PPPoE,
 +		NL_SET_ERR_MSG_MOD(f->common.extack, "missing redirect or Ethernet rewrite");
 +		return -EOPNOTSUPP;
 +	}
-+	{
++	if (f->mtu) {
++		spec->egress_mtu = clamp_t(u32, f->mtu, 576U, 1996U);
++	} else {
 +		u32 dev_mtu = READ_ONCE(odev->mtu);
 +		u32 encap_hlen = (*pppoe_sid ? PPPOE_SES_HLEN : 0U) +
 +				 (spec->tun_4in6 == ZX279133_WANID_4IN6_ENCAP ?
 +				  sizeof(struct ipv6hdr) : 0U);
-+		u32 l3_mtu = dev_mtu > encap_hlen ?
-+			     dev_mtu - encap_hlen : ETH_MIN_MTU;
-+
++		u32 l3_mtu = dev_mtu > encap_hlen ? dev_mtu - encap_hlen : ETH_MIN_MTU;
 +		spec->egress_mtu = clamp_t(u32, l3_mtu, 576U, 1996U);
 +	}
 +	/*
@@ -2219,8 +2219,8 @@ Subject: [PATCH] net: zte: add ZX279133 flowtable offload frontend (VLAN, PPPoE,
 +		}
 +	}
 +	ether_addr_copy(profile.mac, spec.data.eth.h_source);
-+	if (entry->upstream)
-+		profile.mtu = spec.egress_mtu;
++	/* Enforce L3 egress MTU on both upstream (0..15) and downstream (16..31). */
++	profile.mtu = spec.egress_mtu;
 +	profile.nat_users = spec.nat_users;
 +	if (spec.nat_users & ZX279133_WANID_USER_SNAT)
 +		profile.sip = be32_to_cpu(spec.xlate.src_addr);
@@ -2554,14 +2554,20 @@ Subject: [PATCH] net: zte: add ZX279133 flowtable offload frontend (VLAN, PPPoE,
 +					      const struct flow_block *fblock)
 +{
 +	struct zx279133_flow_entry *entry;
++	struct zte_nppt_info info;
 +	unsigned long index;
 +
++	zte_nppt_get_info(offload->np, &info);
 +	mutex_lock(&offload->lock);
-+	xa_for_each(&offload->flows, index, entry)
-+		if (entry->fblock == fblock &&
-+		    zx279133_flow_entry_remove(offload, entry, index, NULL, false))
++	xa_for_each(&offload->flows, index, entry) {
++		if (entry->fblock != fblock)
++			continue;
++		if (!info.ready && !entry->refused && !entry->retired)
++			continue;
++		if (zx279133_flow_entry_remove(offload, entry, index, NULL, false))
 +			dev_warn(offload->dev,
 +				 "failed to clear hardware flow %lu\n", index);
++	}
 +	mutex_unlock(&offload->lock);
 +}
 +
@@ -2914,7 +2920,7 @@ Subject: [PATCH] net: zte: add ZX279133 flowtable offload frontend (VLAN, PPPoE,
 +	ret = zte_nppt_try_begin(offload->np);
 +	if (ret == -EAGAIN) {
 +		if (!READ_ONCE(offload->detached))
-+			mod_delayed_work(system_wq, &offload->addr_work,
++			mod_delayed_work(system_dfl_wq, &offload->addr_work,
 +					 msecs_to_jiffies(10));
 +		return;
 +	}
@@ -3011,7 +3017,7 @@ Subject: [PATCH] net: zte: add ZX279133 flowtable offload frontend (VLAN, PPPoE,
 +			}
 +			spin_unlock_bh(&offload->addr_lock);
 +		}
-+		mod_delayed_work(system_wq, &offload->addr_work, 0);
++		mod_delayed_work(system_dfl_wq, &offload->addr_work, 0);
 +	}
 +	mutex_unlock(&zx279133_offload_instances_lock);
 +	schedule_work(&zx279133_ft_resync_work);
