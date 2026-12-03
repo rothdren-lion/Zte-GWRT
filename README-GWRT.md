@@ -15,9 +15,9 @@ Two devices, full package set:
 Only `squashfs-sysupgrade.bin` is produced. `CONFIG_TARGET_ROOTFS_INITRAMFS`
 is disabled because the full initramfs does not fit the ZTE slots.
 
-Packages include: GWRT theme r128, Bandix, daed, honk, samba4, easytier,
+Packages include: GWRT theme r128, Bandix, honk, samba4, easytier,
 OAF/appfilter, tv-adblock, route-tool, PON info, gwrt-agent, and ZTE
-PON/NPU/SQM/IPTV.
+PON/NPU/SQM/IPTV. daed is not included.
 
 ## Source base
 
@@ -49,8 +49,9 @@ make -j8 download
 make -j8 world
 ```
 
-`MODE=test` selects STAR SG350H and F7005MV3. `MODE=full` and `MODE=small`
-retain the earlier five-device split.
+`MODE=test` selects STAR SG350H and F7005MV3 and includes honk but not daed.
+`MODE=full` selects the three large-slot devices; `MODE=small` selects the
+two constrained devices without honk/samba4.
 
 ## open-app-filter on Linux 7.3
 
