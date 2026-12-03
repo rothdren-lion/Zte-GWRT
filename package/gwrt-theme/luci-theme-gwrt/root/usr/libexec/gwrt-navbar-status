@@ -120,8 +120,9 @@ $top_lines
 EOF
 top_json="$top_json]"
 
-# Local resolver health. The answer must contain both a name and an address;
-# the server address alone is not considered a successful DNS answer.
+# Local resolver health. Judge nslookup by exit status and its failure text:
+# the "Server/Address" header is printed even for a failed lookup, so the old
+# address-line grep reported success while the resolver was broken.
 dns_target='example.com'
 dns_ok=null
 nslookup=''
@@ -129,9 +130,10 @@ for candidate in /usr/bin/nslookup /bin/nslookup /usr/sbin/nslookup; do
 	if [ -x "$candidate" ]; then nslookup="$candidate"; break; fi
 done
 if [ -n "$nslookup" ]; then
-	dns_output=$(run_timeout 5 "$nslookup" "$dns_target" 127.0.0.1 2>/dev/null || true)
-	if printf '%s\n' "$dns_output" | grep -Eiq '(^|[[:space:]])Name[[:space:]]*:' \
-		&& printf '%s\n' "$dns_output" | grep -Eiq '(^|[[:space:]])Address[^:]*:[[:space:]]*[0-9a-f:.]+'; then
+	dns_rc=0
+	dns_output=$(run_timeout 5 "$nslookup" "$dns_target" 127.0.0.1 2>&1) || dns_rc=$?
+	if [ "$dns_rc" -eq 0 ] \
+		&& ! printf '%s\n' "$dns_output" | grep -Eiq "can't resolve|can't find|timed out|no servers|connection refused|SERVFAIL|NXDOMAIN"; then
 		dns_ok=true
 	else
 		dns_ok=false
@@ -170,6 +172,48 @@ if [ "$external_method" != null ] && [ -n "$external_method" ]; then
 	external_method_json="\"$(json_escape "$external_method")\""
 fi
 
-printf '{"version":1,"sampled":%s,"uptime":%s,"process_count":%s,"load1":%s,"top_processes":%s,"dns":{"ok":%s,"target":"%s","method":"local"},"external":{"ok":%s,"target":"%s","method":%s}}\n' \
+# ---- 出口公网 IP（带缓存：成功 10 分钟，失败 2 分钟，避免每轮外连） ----
+public_ip=''
+ip_cache=/tmp/.gwrt-public-ip
+c_ip=''; c_ts=0
+if [ -r "$ip_cache" ]; then
+	read -r c_ip c_ts < "$ip_cache" 2>/dev/null || true
+	case "$c_ts" in ''|*[!0-9]*) c_ts=0 ;; esac
+fi
+ip_age=$((sampled - c_ts))
+if [ -n "$c_ip" ] && [ "$c_ts" -gt 0 ] && [ "$ip_age" -lt 120 ]; then
+	[ "$c_ip" = '-' ] || public_ip=$c_ip
+elif [ -n "$c_ip" ] && [ "$c_ts" -gt 0 ] && [ "$ip_age" -lt 600 ]; then
+	[ "$c_ip" = '-' ] || public_ip=$c_ip
+fi
+if [ -z "$public_ip" ] && { [ "$c_ip" != '-' ] || [ "$ip_age" -ge 120 ]; }; then
+	for ip_url in 'https://api.ipify.org' 'https://ipinfo.io/ip'; do
+		for fetcher in /usr/bin/curl /usr/bin/uclient-fetch /bin/uclient-fetch; do
+			[ -x "$fetcher" ] || continue
+			case "$fetcher" in
+				*curl) ip_out=$(run_timeout 4 "$fetcher" -s -m 3 --noproxy '*' "$ip_url" 2>/dev/null) ;;
+				*) ip_out=$(run_timeout 4 "$fetcher" -q -T 3 -O - "$ip_url" 2>/dev/null) ;;
+			esac
+			ip_out=$(printf '%s' "$ip_out" | tr -d ' \t\r\n')
+			case "$ip_out" in
+				''|*[!0-9a-fA-F:.]*) continue ;;
+			esac
+			if printf '%s' "$ip_out" | grep -Eq '^((25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9]?[0-9])\.){3}(25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9]?[0-9])$|^[0-9a-fA-F]{0,4}(:[0-9a-fA-F]{0,4}){2,7}$'; then
+				public_ip=$ip_out
+				break
+			fi
+		done
+		[ -n "$public_ip" ] && break
+	done
+	if [ -n "$public_ip" ]; then
+		printf '%s %s\n' "$public_ip" "$sampled" > "$ip_cache" 2>/dev/null || true
+	else
+		printf '%s %s\n' '-' "$sampled" > "$ip_cache" 2>/dev/null || true
+	fi
+fi
+public_ip_json=null
+[ -n "$public_ip" ] && public_ip_json="\"$(json_escape "$public_ip")\""
+
+printf '{"version":1,"sampled":%s,"uptime":%s,"process_count":%s,"load1":%s,"top_processes":%s,"dns":{"ok":%s,"target":"%s","method":"local"},"external":{"ok":%s,"target":"%s","method":%s},"public_ip":%s}\n' \
 	"$sampled" "$uptime" "$process_count" "$load1" "$top_json" "$dns_ok" "$(json_escape "$dns_target")" \
-	"$external_ok" "$(json_escape "$external_target")" "$external_method_json"
+	"$external_ok" "$(json_escape "$external_target")" "$external_method_json" "$public_ip_json"
