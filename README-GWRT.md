@@ -3,21 +3,22 @@
 GWRT theme and package set on the ZTE target. This repository is based on
 `fxfall/ZWRT`; upstream ImmortalWrt repositories are not modified.
 
-## 261202-01 test build
+## 261203-04 test build
 
 Two devices, full package set:
 
 | Device | Image | Kernel | Rootfs |
 | --- | --- | --- | --- |
-| STAR SG350H | `gwrt-261202-01-zte-zx279133-star_sg350h-squashfs-sysupgrade.bin` | 9.53 MB | 50 MB |
-| ZTE F7005MV3 | `gwrt-261202-01-zte-zx279133-zte_f7005mv3-squashfs-sysupgrade.bin` | 9.53 MB | 50 MB |
+| STAR SG350H | `gwrt-261203-04-zte-zx279133-star_sg350h-squashfs-sysupgrade.bin` | 9.53 MB | 50 MB |
+| ZTE F7005MV3 | `gwrt-261203-04-zte-zx279133-zte_f7005mv3-squashfs-sysupgrade.bin` | 9.53 MB | 50 MB |
 
 Only `squashfs-sysupgrade.bin` is produced. `CONFIG_TARGET_ROOTFS_INITRAMFS`
 is disabled because the full initramfs does not fit the ZTE slots.
 
-Packages include: GWRT theme r128, Bandix, honk, samba4, easytier LuCI
-(core binary not bundled), OAF/appfilter, tv-adblock, route-tool, PON info,
-gwrt-agent, DDNS, and ZTE PON/NPU/SQM/IPTV. daed is not included.
+Packages include: GWRT theme r136, Bandix, honk, samba4, easytier LuCI
+(core binary not bundled), tv-adblock, route-tool, PON info, gwrt-agent,
+DDNS, coremark, and ZTE PON/NPU/SQM/IPTV. daed and OAF are not included;
+ZTE already provides a hardware DPI path.
 
 ## Source base
 
@@ -56,19 +57,16 @@ make -j8 world
 `MODE=full` selects the three large-slot devices; `MODE=small` selects the
 two constrained devices without honk/samba4.
 
-## open-app-filter on Linux 7.3
+## open-app-filter note
 
-After `make package/feeds/packages/open-app-filter/prepare`, apply:
-
-```sh
-sh scripts/apply-oaf-linux73-patch.sh
-```
-
-The patch replaces removed APIs (`del_timer_sync`, `from_timer`, `strncpy`)
-and adds the missing `netfilter_ipv4.h` include.
+OAF is intentionally not selected: the ZTE platform already provides a
+hardware DPI/flow-classification path, and appfilter duplicates it. The
+Linux 7.3 compatibility patch remains in `patches/` for reference only.
 
 ## Status
 
-Built and checked structurally; **not flashed or tested on hardware**. Verify
-PON link, GE/LAN, NPU offload, SQM, the GWRT dashboard, and recovery before
-using these on a live ONT.
+Built and checked structurally; **not flashed or tested on hardware**. This
+build removes OAF, caps the CPU at 1.3 GHz, adds thermal trips, and reclaims
+TX completions on every xmit to address the reported 90 Mbps host-to-LAN
+limit. Verify LAN TX/RX, PON, NPU offload, SQM, thermal throttling, and
+recovery before using these on a live ONT.

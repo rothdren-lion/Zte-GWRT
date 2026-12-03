@@ -13,7 +13,7 @@
 #   zte_zxslc-sr1010, zte_zxslc-sr1010-max
 #
 # 插件按 AN7581 光猫配置思路，另加本机要求的：
-#   tv-adblock, easytier, route-tool, pon-info, OAF, honk,
+#   tv-adblock, easytier, route-tool, pon-info, honk,
 #   samba4, gwrt-agent。mesh-led 不加入（各机型 LED 不同）。
 # ---------------------------------------------------------------------------
 set -e
@@ -193,14 +193,7 @@ for p in \
 	add_pkg "$p"
 done
 
-echo "[zte] OAF (appfilter + kmod-oaf + LuCI):"
-for p in \
-	appfilter \
-	kmod-oaf \
-	luci-app-oaf \
-	luci-i18n-oaf-zh-cn ; do
-	add_pkg "$p"
-done
+echo "[zte] OAF: 已移除（ZTE 硬件 DPI 重复）"
 
 if [ "$MODE" != small ]; then
 echo "[zte] honk:"
@@ -302,7 +295,11 @@ for p in \
 	luci-app-daed \
 	luci-i18n-daed-zh-cn \
 	luci-app-ttyd \
-	ttyd ; do
+	ttyd \
+	appfilter \
+	kmod-oaf \
+	luci-app-oaf \
+	luci-i18n-oaf-zh-cn ; do
 	unset_pkg "$p"
 done
 
@@ -327,7 +324,7 @@ need_opt() {
 for p in \
 	luci-theme-gwrt bandix-plus gwrt-agent gwrt-tv-adblock \
 	luci-app-easytier luci-app-route-tool luci-app-pon-info luci-app-ddns ddns-scripts \
-	appfilter kmod-oaf luci-app-oaf coremark \
+	coremark \
 	dnsmasq-full firewall4 ip-full ; do
 	need_pkg "$p"
 done

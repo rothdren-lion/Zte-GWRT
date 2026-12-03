@@ -1,0 +1,26 @@
+From: GWRT <godsun@local>
+Subject: [PATCH] net: zx279133: reclaim TX completions on every xmit
+
+The IDM TX completion path is only polled by tx_reclaim_work every
+ZX279133_TX_RECLAIM_DELAY_MS (10 ms).  Under sustained host-to-LAN
+traffic the workqueue can be delayed enough for the 1024-entry ring to
+fill, stopping the subqueue and limiting throughput to roughly 90 Mbps.
+
+Reclaim the current queue before enqueueing a new packet.  This keeps
+descriptors moving without waiting for the delayed work; the work is
+still used as the idle fallback.
+
+--- a/drivers/net/ethernet/zte/zx279133-netdev.c
++++ b/drivers/net/ethernet/zte/zx279133-netdev.c
+@@ -415,6 +415,11 @@
+ 	bool sw_csum = false;
+ 
+ 	spin_lock_bh(&eth->tx_lock);
++	/* TX completion is only polled by a 10 ms delayed work.  Reclaim here
++	 * as well so a busy queue cannot stall for a whole workqueue period.
++	 */
++	if (tx->pending)
++		zx279133_idm_tx_reclaim_queue_locked(eth, queue);
+ 	if (unlikely(tx->pending >= ZX279133_IDM_TX_DEPTH - 1))
+ 		zx279133_idm_tx_reclaim_queue_locked(eth, queue);
+ 	if (unlikely(tx->pending >= ZX279133_IDM_TX_DEPTH - 1)) {
