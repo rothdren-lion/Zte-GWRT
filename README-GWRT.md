@@ -9,15 +9,15 @@ Two devices, full package set:
 
 | Device | Image | Kernel | Rootfs |
 | --- | --- | --- | --- |
-| STAR SG350H | `gwrt-261202-01-zte-zx279133-star_sg350h-squashfs-sysupgrade.bin` | 9.53 MB | 75 MB |
-| ZTE F7005MV3 | `gwrt-261202-01-zte-zx279133-zte_f7005mv3-squashfs-sysupgrade.bin` | 9.53 MB | 75 MB |
+| STAR SG350H | `gwrt-261202-01-zte-zx279133-star_sg350h-squashfs-sysupgrade.bin` | 9.53 MB | 54 MB |
+| ZTE F7005MV3 | `gwrt-261202-01-zte-zx279133-zte_f7005mv3-squashfs-sysupgrade.bin` | 9.53 MB | 54 MB |
 
 Only `squashfs-sysupgrade.bin` is produced. `CONFIG_TARGET_ROOTFS_INITRAMFS`
 is disabled because the full initramfs does not fit the ZTE slots.
 
-Packages include: GWRT theme r128, Bandix, honk, samba4, easytier,
-OAF/appfilter, tv-adblock, route-tool, PON info, gwrt-agent, and ZTE
-PON/NPU/SQM/IPTV. daed is not included.
+Packages include: GWRT theme r128, Bandix, honk, samba4, easytier LuCI
+(core binary not bundled), OAF/appfilter, tv-adblock, route-tool, PON info,
+gwrt-agent, DDNS, and ZTE PON/NPU/SQM/IPTV. daed is not included.
 
 ## Source base
 
@@ -33,6 +33,9 @@ PON/NPU/SQM/IPTV. daed is not included.
 - `package/kernel/linux/modules/netsupport.mk` removes `@!TARGET_zte` from the
   generic `kmod-tun` package to avoid the Kconfig provider recursion.
 - `package/luci-app-easytier/*/Makefile` selects `kmod-npu-tun` on ZTE.
+- WireGuard/Docker/Podman kernel interfaces are built as `=m` where not
+  required by installed features. `kmod-wireguard`, `kmod-vxlan` and
+  `kmod-veth` stay `=y` because fnoffload/honk select them.
 
 ## Build
 

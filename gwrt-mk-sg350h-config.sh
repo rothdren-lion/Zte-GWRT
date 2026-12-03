@@ -90,6 +90,23 @@ add_pkg() {
 	echo "  + $sym"
 }
 
+add_pkg_m() {
+	sym=$1
+	# A prior =y leaves DEFAULT_* behind, which would promote it back to y.
+	for d in "CONFIG_DEFAULT_${sym}" "CONFIG_MODULE_DEFAULT_${sym}"; do
+		sed -i "s|^${d}=y$|# ${d} is not set|" "$TOP/.config"
+	done
+	grep -q "^CONFIG_PACKAGE_${sym}=m$" "$TOP/.config" && return 0
+	if grep -q "^CONFIG_PACKAGE_${sym}=y$" "$TOP/.config"; then
+		sed -i "s|^CONFIG_PACKAGE_${sym}=y$|CONFIG_PACKAGE_${sym}=m|" "$TOP/.config"
+	elif grep -q "^# CONFIG_PACKAGE_${sym} is not set$" "$TOP/.config"; then
+		sed -i "s|^# CONFIG_PACKAGE_${sym} is not set$|CONFIG_PACKAGE_${sym}=m|" "$TOP/.config"
+	else
+		echo "CONFIG_PACKAGE_${sym}=m" >>"$TOP/.config"
+	fi
+	echo "  =m $sym"
+}
+
 unset_pkg() {
 	sym=$1
 	grep -q "^CONFIG_PACKAGE_${sym}=y$" "$TOP/.config" || return 0
@@ -153,9 +170,19 @@ done
 
 echo "[zte] EasyTier:"
 for p in \
-	easytier \
 	luci-app-easytier \
 	luci-i18n-easytier-zh-cn ; do
+	add_pkg "$p"
+done
+
+echo "[zte] DDNS:"
+for p in \
+	ddns-scripts \
+	luci-app-ddns \
+	luci-i18n-ddns-zh-cn \
+	ddns-scripts-cloudflare \
+	ddns-scripts-dnspod-v3 \
+	ddns-scripts-aliyun ; do
 	add_pkg "$p"
 done
 
@@ -200,6 +227,27 @@ for p in \
 	add_pkg "$p"
 done
 fi
+
+echo "[zte] 预留内核模块（不安装，仅编译为 =m）:"
+for p in \
+	kmod-wireguard \
+	wireguard-tools \
+	luci-proto-wireguard \
+	kmod-veth \
+	kmod-br-netfilter \
+	kmod-nf-ipvs \
+	kmod-ipt-physdev \
+	kmod-dummy \
+	kmod-ipt-ipset \
+	kmod-ipt-conntrack \
+	kmod-ipt-nat \
+	kmod-ipt-nat6 \
+	kmod-ipt-extra \
+	kmod-nf-nat \
+	kmod-macvlan \
+	kmod-vxlan ; do
+	add_pkg_m "$p"
+done
 
 echo "[zte] 基础增强:"
 for p in \
@@ -246,6 +294,7 @@ for p in \
 	dockerd \
 	podman \
 	luci-app-podman-market \
+	easytier \
 	daed \
 	daed-geoip \
 	daed-geosite \
@@ -277,7 +326,7 @@ need_opt() {
 
 for p in \
 	luci-theme-gwrt bandix-plus gwrt-agent gwrt-tv-adblock \
-	easytier luci-app-easytier luci-app-route-tool luci-app-pon-info \
+	luci-app-easytier luci-app-route-tool luci-app-pon-info luci-app-ddns ddns-scripts \
 	appfilter kmod-oaf luci-app-oaf \
 	dnsmasq-full firewall4 ip-full ; do
 	need_pkg "$p"
