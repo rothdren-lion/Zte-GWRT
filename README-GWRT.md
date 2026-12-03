@@ -9,8 +9,8 @@ Two devices, full package set:
 
 | Device | Image | Kernel | Rootfs |
 | --- | --- | --- | --- |
-| STAR SG350H | `gwrt-261202-01-zte-zx279133-star_sg350h-squashfs-sysupgrade.bin` | 9.53 MB | 54 MB |
-| ZTE F7005MV3 | `gwrt-261202-01-zte-zx279133-zte_f7005mv3-squashfs-sysupgrade.bin` | 9.53 MB | 54 MB |
+| STAR SG350H | `gwrt-261202-01-zte-zx279133-star_sg350h-squashfs-sysupgrade.bin` | 9.53 MB | 50 MB |
+| ZTE F7005MV3 | `gwrt-261202-01-zte-zx279133-zte_f7005mv3-squashfs-sysupgrade.bin` | 9.53 MB | 50 MB |
 
 Only `squashfs-sysupgrade.bin` is produced. `CONFIG_TARGET_ROOTFS_INITRAMFS`
 is disabled because the full initramfs does not fit the ZTE slots.
