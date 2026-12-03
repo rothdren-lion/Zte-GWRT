@@ -258,6 +258,7 @@ for p in \
 	zram-swap \
 	block-mount \
 	usbutils \
+	coremark \
 	luci-app-package-manager \
 	luci-i18n-package-manager-zh-cn ; do
 	add_pkg "$p"
@@ -300,7 +301,6 @@ for p in \
 	daed-geosite \
 	luci-app-daed \
 	luci-i18n-daed-zh-cn \
-	coremark \
 	luci-app-ttyd \
 	ttyd ; do
 	unset_pkg "$p"
@@ -327,7 +327,7 @@ need_opt() {
 for p in \
 	luci-theme-gwrt bandix-plus gwrt-agent gwrt-tv-adblock \
 	luci-app-easytier luci-app-route-tool luci-app-pon-info luci-app-ddns ddns-scripts \
-	appfilter kmod-oaf luci-app-oaf \
+	appfilter kmod-oaf luci-app-oaf coremark \
 	dnsmasq-full firewall4 ip-full ; do
 	need_pkg "$p"
 done
