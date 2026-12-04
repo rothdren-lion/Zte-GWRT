@@ -2333,19 +2333,19 @@ function networkDevicePresent(state){
 function ethPortEntries(ports,states,wanDevices){
   var list=Array.isArray(ports)?ports:((ports&&ports.result)||[]);
   if(!list.length)list=Object.keys(states||{}).filter(function(name){
-    return /^(wan|lan\d+|pon\d+)$/i.test(name);
+    return /^(wan|lan\d+|pon\d*)$/i.test(name);
   }).sort(function(a,b){
-    if(/^(wan|pon\d+)$/i.test(a))return -1;
-    if(/^(wan|pon\d+)$/i.test(b))return 1;
+    if(/^(wan|pon\d*)$/i.test(a))return -1;
+    if(/^(wan|pon\d*)$/i.test(b))return 1;
     return a.localeCompare(b,undefined,{numeric:true});
   }).map(function(name){
-    return {role:/^(wan|pon\d+)$/i.test(name)?'wan':'lan',device:name};
+    return {role:/^(wan|pon\d*)$/i.test(name)?'wan':'lan',device:name};
   });
   var wans=wanDevices||(typeof window!=='undefined'&&window._gwrtWanDevices)||{};
   return list.map(function(p){
     var name=p.device||p.name||p.ifname;
     if(!name)return null;
-    var isPon=/^pon\d+$/i.test(name),wanSec=wans[name]||null;
+    var isPon=/^pon\d*$/i.test(name),wanSec=wans[name]||null;
     var declaredRole=String(p.role||'').toLowerCase();
     var role=wanSec||isPon||declaredRole==='wan'||((!declaredRole||declaredRole==='unknown')&&/^wan\d*$/i.test(name))?'wan':'lan';
     var label=isPon?'PON':(role==='wan'?'WAN':String(name).toUpperCase());
@@ -2369,7 +2369,7 @@ function gwrtEnsurePort(ports,name,role){
     }
     return existing;
   }
-  var isPon=/^pon\d+$/i.test(name);
+  var isPon=/^pon\d*$/i.test(name);
   var port={name:name,device:name,ifname:name,role:role,pon:isPon,label:isPon?'PON':(role==='wan'?'WAN':name.toUpperCase())};
   ports.push(port);
   return port;
@@ -2611,6 +2611,11 @@ function ponMpcpLabel(value){
   default:return value||'--';
   }
 }
+function ponNetdevName(){
+  var p=window._gwrtPonPort;
+  if(p&&p.name)return p.name;
+  return /zte|zx279/i.test(String(window._gwrtBoardModel||''))?'pon':'pon0';
+}
 function ponSnapshot(){
   var raw=window._gwrtPon;
   if(!raw)return null;
@@ -2696,7 +2701,7 @@ function fetchPonInfoFallback(force){
   }).catch(function(){return null;});
 }
 function fetchPonStatus(force){
-  var args={command:'/usr/sbin/ponctl',params:['--device','pon0','status','--json']};
+  var args={command:'/usr/sbin/ponctl',params:['--device',ponNetdevName(),'status','--json']};
   var job=force?rpcD('file','exec',args):rpcCached('ponStatus',10000,'file','exec',args);
   return job.then(function(r){
     if(r&&r.stdout){window._gwrtPon=r.stdout;return ponSnapshot();}
@@ -2741,7 +2746,7 @@ function ponCardHtml(p,st){
 function renderPonPanel(){
   var el=document.getElementById('gwrtPonOptics');
   if(!el)return;
-  var p=window._gwrtPonPort||{name:'pon0'};
+  var p=window._gwrtPonPort||{name:ponNetdevName()};
   var pon=ponSnapshot(),line=(pon&&pon.line)||{},fe=(pon&&pon.frontend)||{},reg=(pon&&pon.registration)||{},ctr=(pon&&pon.counters)||{};
   var modeEl=document.getElementById('gwrtPonPanelMode');
   if(modeEl)modeEl.textContent=ponModeLabel(line.active_mode||line.configured_mode||'');
@@ -2814,7 +2819,7 @@ function renderPonDetail(detail,line,fe,reg,ctr){
   var ponCls=function(cond){return cond?' ok':'';};
   var rows=[
     {s:'\u94fe\u63a5\u4e0e\u8ba1\u6570',items:[
-      ['PON \u53f3\u72b6\u6001',net.pon0&&net.pon0.operstate?net.pon0.operstate:'--',''],
+      ['PON \u53f3\u72b6\u6001',net[ponNetdevName()]&&net[ponNetdevName()].operstate?net[ponNetdevName()].operstate:'--',''],
       ['\u534e\u8bdd\u65cf',state.family||'--',''],
       ['\u5149\u4fe1\u53f7 LOS',String(optical.rx_los==='1'||optical.rx_los==1?'\u6709':'\u65e0'),optical.rx_los==='1'||optical.rx_los==1?' warn':''],
       ['\u6a21\u5757\u7f34\u5931',String(optical.module_absent==='1'||optical.module_absent==1?'\u662f':'\u5426'),optical.module_absent==='1'||optical.module_absent==1?' warn':''],
@@ -2824,8 +2829,8 @@ function renderPonDetail(detail,line,fe,reg,ctr){
       ['PLOAM RX',link.ploam&&link.ploam.rx!=null?String(link.ploam.rx):'--',''],
       ['XGEM RX',ctr&&ctr.xgem_rx!=null?String(ctr.xgem_rx):'--',''],
       ['XGEM TX',ctr&&ctr.xgem_tx!=null?String(ctr.xgem_tx):'--',''],
-      ['pon0 RX',net.pon0&&net.pon0.statistics&&net.pon0.statistics.rx_bytes!=null?F(net.pon0.statistics.rx_bytes):'--',''],
-      ['pon0 TX',net.pon0&&net.pon0.statistics&&net.pon0.statistics.tx_bytes!=null?F(net.pon0.statistics.tx_bytes):'--','']
+      ['PON RX',net[ponNetdevName()]&&net[ponNetdevName()].statistics&&net[ponNetdevName()].statistics.rx_bytes!=null?F(net[ponNetdevName()].statistics.rx_bytes):'--',''],
+      ['PON TX',net[ponNetdevName()]&&net[ponNetdevName()].statistics&&net[ponNetdevName()].statistics.tx_bytes!=null?F(net[ponNetdevName()].statistics.tx_bytes):'--','']
     ]},
     {s:'\u8eab\u4ef6\u4e0e\u6b21\u5c31',items:[
       ['SN \u751f\u6548',ident.serial_number_active||'--',''],
@@ -2888,7 +2893,7 @@ function identityCheckbox(label,id,checked){
 function renderPonTraffic(){
   var traffic=document.getElementById('gwrtPonTraffic');
   if(!traffic)return;
-  var p=window._gwrtPonPort||{name:'pon0'};
+  var p=window._gwrtPonPort||{name:ponNetdevName()};
   var st=(window._gwrtPortStates||{})[p.name]||{},stat=st.statistics||{};
   var rx=Number(stat.rx_bytes||0),tx=Number(stat.tx_bytes||0);
   var prev=portPrev[p.name],dt=prev?(Date.now()-prev.ts)/1000:0,drx=0,dtx=0;
@@ -2951,7 +2956,7 @@ function savePonWan(){
   var vlan=String(document.getElementById('gwrt_pon_wan_vlan').value||'').trim();
   var proto=document.getElementById('gwrt_pon_wan_proto').value||'dhcp';
   if(enabled&&(!/^\d+$/.test(vlan)||Number(vlan)<1||Number(vlan)>4094)){gwrtToast('\u4e1a\u52a1 VLAN \u5fc5\u987b\u5728 1-4094 \u4e4b\u95f4','error');return;}
-  var vals={enabled:enabled?'1':'0',uplink:'pon0',iface:'wan',proto:proto,vlan:vlan};
+  var vals={enabled:enabled?'1':'0',uplink:ponNetdevName(),iface:'wan',proto:proto,vlan:vlan};
   if(proto==='pppoe'){
     vals.pppoe_username=document.getElementById('gwrt_pon_wan_username').value||'';
     vals.pppoe_password=document.getElementById('gwrt_pon_wan_password').value||'';
@@ -3010,7 +3015,7 @@ function showPonPanel(p){
   document.getElementById('gwrtPonSave').onclick=savePonWan;
   document.getElementById('gwrtPonLineBtn').onclick=function(e){
     e.preventDefault();closePonOverlay();
-    setTimeout(function(){gwrtOpenModal('/cgi-bin/luci/admin/network/pon/config','PON \u7ebf\u8def\u8bbe\u7f6e');},220);
+    setTimeout(function(){gwrtOpenModal('/cgi-bin/luci/admin/network/zte-pon/config','PON \u7ebf\u8def\u8bbe\u7f6e');},220);
   };
   var proto=document.getElementById('gwrt_pon_wan_proto');
   if(proto)proto.onchange=function(){togglePonWanFields(this.value);};
