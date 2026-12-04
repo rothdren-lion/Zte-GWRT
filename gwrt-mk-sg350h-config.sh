@@ -186,7 +186,17 @@ for p in \
 	add_pkg "$p"
 done
 
-echo "[zte] 工具 / PON 信息 / 分区工具:"
+echo "[zte] 网络/分区测试工具:"
+for p in \
+	iperf3 \
+	libiperf3 \
+	sgdisk \
+	fdisk \
+	sfdisk ; do
+	add_pkg "$p"
+done
+
+echo "[zte] 工具 / PON 信息:"
 for p in \
 	luci-app-route-tool \
 	luci-app-pon-info ; do
