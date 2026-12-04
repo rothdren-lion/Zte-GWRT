@@ -21,6 +21,14 @@ set -e
 TOP=$(cd "$(dirname "$0")" && pwd)
 cd "$TOP"
 
+# --- feed patch: per-port LuCI theme (native Bootstrap on 81/444) ----------
+RUNTIME_UC="$TOP/feeds/luci/modules/luci-base/ucode/runtime.uc"
+PORT_PATCH="$TOP/patches/luci-base-001-port-theme.patch"
+if [ -f "$RUNTIME_UC" ] && ! grep -q "getenv('SERVER_PORT')" "$RUNTIME_UC"; then
+	echo "==> 应用 LuCI 分端口主题补丁"
+	patch -d "$TOP/feeds/luci" -p1 -N < "$PORT_PATCH"
+fi
+
 VER=${VER:-$(date +%y%m%d)-01}
 MODE=${MODE:-full}
 case "$MODE" in
