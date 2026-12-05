@@ -32,4 +32,21 @@ has_listen 'uhttpd.main.listen_https' '[::]:444' || uci -q add_list uhttpd.main.
 
 uci -q commit uhttpd
 
+# Native theme always offers a way back to GWRT. The stock Bootstrap header has no
+# such link, so /usr/share/gwrt ships an extended copy that apk cannot conflict
+# on (it does not own the stock file). Install it here and let gwrt-theme's init
+# script restore it whenever luci-theme-bootstrap is upgraded.
+NATIVE_HDR_SRC="/usr/share/gwrt/luci-template-bootstrap-header.ut"
+NATIVE_HDR_DST="/usr/share/ucode/luci/template/themes/bootstrap/header.ut"
+if [ -f "$NATIVE_HDR_SRC" ] && [ -d "${NATIVE_HDR_DST%/*}" ]; then
+if ! cmp -s "$NATIVE_HDR_SRC" "$NATIVE_HDR_DST"; then
+tmp="${NATIVE_HDR_DST}.gwrt.$$"
+		if cp -p "$NATIVE_HDR_SRC" "$tmp" 2>/dev/null && mv -f "$tmp" "$NATIVE_HDR_DST"; then
+			rm -f /tmp/luci-indexcache /tmp/luci-modulecache/* 2>/dev/null || true
+		else
+			rm -f "$tmp"
+		fi
+	fi
+fi
+
 exit 0

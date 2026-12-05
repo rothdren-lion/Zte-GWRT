@@ -11,6 +11,8 @@ SRC="/usr/share/gwrt/admin_status-index.ut"
 DST="/usr/share/ucode/luci/template/admin_status/index.ut"
 THEME="/luci-static/gwrt"
 DHCPSCRIPT="/usr/libexec/gwrt-dhcp-fp"
+NATIVE_SRC="/usr/share/gwrt/luci-template-bootstrap-header.ut"
+NATIVE_DST="/usr/share/ucode/luci/template/themes/bootstrap/header.ut"
 
 repair_theme() {
 	local changed=0 tmp
@@ -25,6 +27,20 @@ repair_theme() {
 		if [ ! -f "$DST" ] || ! grep -q "admin_status/index_gwrt" "$DST" 2>/dev/null; then
 			tmp="${DST}.gwrt.$$"
 			if cp -p "$SRC" "$tmp" 2>/dev/null && mv -f "$tmp" "$DST"; then
+				changed=1
+			else
+				rm -f "$tmp"
+			fi
+		fi
+	fi
+
+	# The native (Bootstrap) theme ships an unmodified header with no link back
+	# to GWRT.  A package upgrade of luci-theme-bootstrap restores that file, so
+	# reinstall our extended copy whenever it drifts or goes missing.
+	if [ -r "$NATIVE_SRC" ] && [ -d "${NATIVE_DST%/*}" ]; then
+		if [ ! -f "$NATIVE_DST" ] || ! cmp -s "$NATIVE_SRC" "$NATIVE_DST"; then
+			tmp="${NATIVE_DST}.gwrt.$$"
+			if cp -p "$NATIVE_SRC" "$tmp" 2>/dev/null && mv -f "$tmp" "$NATIVE_DST"; then
 				changed=1
 			else
 				rm -f "$tmp"

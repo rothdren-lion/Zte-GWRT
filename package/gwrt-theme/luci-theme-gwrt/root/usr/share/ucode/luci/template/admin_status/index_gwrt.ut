@@ -3132,6 +3132,10 @@ function refreshPorts(){
     rpcCached('wanDeviceConfig',60000,'uci','get',{config:'network',section:'wan',option:'device'})
   ]).then(function(r){
     var eth=ethPortEntries(r[0]);
+    /* ZTE ONT: netifd has no WAN section before provisioning, so the PON netdev
+       would never enter the port list.  Register it as a WAN port explicitly. */
+    var ponNetdev=ponNetdevName();
+    if(ponNetdev&&/zte|zx279/i.test(String(window._gwrtBoardModel||''))&&!eth.some(function(p){return p.name===ponNetdev;}))gwrtEnsurePort(eth,ponNetdev,'wan');
     var lanInfo=r[2]||{},wanInfo=r[3]||{};
     var lanDevice=gwrtNetDeviceName(lanInfo.l3_device)||gwrtNetDeviceName(lanInfo.device)||gwrtNetDeviceName(r[4]&&r[4].value)||'br-lan';
     var wanDevice=gwrtResolveWanDevice(eth,[wanInfo.device,wanInfo.l3_device,r[5]&&r[5].value]);
