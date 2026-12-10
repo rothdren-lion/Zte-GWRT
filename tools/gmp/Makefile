@@ -14,7 +14,7 @@ PKG_SOURCE_URL:=@GNU/gmp/
 PKG_HASH:=e56fd59d76810932a0555aa15a14b61c16bed66110d3c75cc2ac49ddaa9ab24c
 PKG_CPE_ID:=cpe:/a:gmplib:gmp
 
-HOST_FIXUP:=autoreconf
+# HOST_FIXUP:=autoreconf  # 2026-12-10 GWRT: autoreconf+automake1.18 生成的 configure 丢失 VERSION/PACKAGE define，改用 tarball 自带 configure
 
 HOST_BUILD_PARALLEL:=1
 
