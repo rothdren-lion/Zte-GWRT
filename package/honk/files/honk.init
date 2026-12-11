@@ -23,9 +23,9 @@ STOP=01
 # enabled decides whether the service starts at boot (1) or not (0). The
 # package ships no such option; its uci-defaults script sets it, to 0 on a fresh
 # install and on the first boot of a new image, and keeps the user's value
-# across upgrades and a sysupgrade that keeps the settings. The rc.d link stays
-# enabled, so boot runs at every boot and checks the option. Start, stop and
-# restart always work.
+# across upgrades and a sysupgrade that keeps the settings. The rc.d link is
+# disabled while enabled is 0, so nothing starts at boot by default; Start,
+# stop and restart by hand always work.
 #
 # honk-core runs as root: its eBPF datapath creates the dae0 link pair and the
 # daens network namespace, attaches TC programs and may open NFQUEUE.
