@@ -1,0 +1,23 @@
+diff --git a/modules/luci-base/ucode/runtime.uc b/modules/luci-base/ucode/runtime.uc
+index e5f11690..1b93d583 100644
+--- a/modules/luci-base/ucode/runtime.uc
++++ b/modules/luci-base/ucode/runtime.uc
+@@ -153,8 +153,17 @@ export default function(env) {
+ 	const self = proto({ env: env ??= {}, scopes: [ proto(env, global) ], global }, Class);
+ 	const uci = cursor();
+ 
+-	// determine theme
++	// determine theme, allowing a per-port override (e.g. native theme on 81/444)
+ 	let media = uci.get('luci', 'main', 'mediaurlbase');
++	let port = getenv('SERVER_PORT');
++
++	if (port) {
++		let port_media = uci.get('gwrt', 'theme', `port_${port}`);
++
++		if (port_media)
++			media = port_media;
++	}
++
+ 	let status = self.trycompile(`themes/${basename(media)}/header`);
+ 
+ 	if (status !== true) {

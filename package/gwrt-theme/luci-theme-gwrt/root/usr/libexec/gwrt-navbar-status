@@ -1,0 +1,219 @@
+#!/bin/sh
+# Read-only, bounded telemetry for the GWRT navigation bar.
+# Do not accept targets or commands from the browser: all probes below are
+# fixed so this helper remains safe to expose through rpcd file.exec.
+PATH=/usr/sbin:/usr/bin:/sbin:/bin
+export PATH
+umask 077
+
+json_escape() {
+	printf '%s' "$1" | awk 'BEGIN { ORS="" } { gsub(/\\/, "\\\\"); gsub(/"/, "\\\""); gsub(/\t/, "\\t"); gsub(/\r/, "\\r"); print }'
+}
+
+run_timeout() {
+	if [ -x /usr/bin/timeout ]; then
+		/usr/bin/timeout "$@"
+	elif [ -x /bin/timeout ]; then
+		/bin/timeout "$@"
+	else
+		shift
+		"$@"
+	fi
+}
+
+uptime=$(awk '{printf "%d", $1; exit}' /proc/uptime 2>/dev/null || printf '0')
+sampled=$(date +%s 2>/dev/null || printf '0')
+
+# A process directory count is available on every supported GWRT target.
+process_count=0
+for proc in /proc/[0-9]*; do
+	[ -d "$proc" ] || continue
+	process_count=$((process_count + 1))
+done
+
+load1=$(awk '{print $1; exit}' /proc/loadavg 2>/dev/null || true)
+case "$load1" in
+	''|*[!0-9.]*|*.*.*) load1=null ;;
+esac
+
+# Prefer ps with a CPU column. BusyBox builds without that formatter are
+# handled by parsing one batch from top, when available.
+top_lines=''
+if command -v ps >/dev/null 2>&1; then
+	ps_raw=$(ps -eo pid,pcpu,comm 2>/dev/null || true)
+	top_lines=$(printf '%s\n' "$ps_raw" | awk '
+		NR == 1 { next }
+		$1 ~ /^[0-9]+$/ && $2 ~ /^[0-9]+([.][0-9]+)?$/ {
+			printf "%s\t%.2f\n", $1, $2
+			found=1
+		}
+		END { if (!found) exit 1 }
+	' 2>/dev/null || true)
+fi
+
+if [ -z "$top_lines" ] && command -v top >/dev/null 2>&1; then
+	top_raw=$(run_timeout 4 top -b -n 2 -d 1 2>/dev/null || true)
+	top_lines=$(printf '%s\n' "$top_raw" | awk '
+		function lower(v) { return tolower(v) }
+		!header {
+			for (i=1; i<=NF; i++) {
+				v=lower($i)
+				if (v == "pid") pi=i
+				if (v == "%cpu" || v == "cpu%" || v == "cpu") ci=i
+				if (v == "command" || v == "comm" || v == "name") ni=i
+			}
+			if (pi && ci) { header=1; next }
+		}
+		header && $pi ~ /^[0-9]+$/ {
+			# BusyBox top reports CPU as e.g. 5%; procps reports 5.
+			cpu=$ci
+			sub(/%$/, "", cpu)
+			if (cpu !~ /^[0-9]+([.][0-9]+)?$/) next
+			cpus[$pi]=cpu
+			found=1
+		}
+		END { if (!found) exit 1; for (pid in cpus) printf "%s\t%.2f\n", pid, cpus[pid] }
+	' 2>/dev/null || true)
+fi
+
+if [ -n "$top_lines" ]; then
+	# BusyBox sort builds vary in their support for numeric key options.
+	# Pick the largest CPU values numerically before filtering exited/helper
+	# processes; the cap avoids an expensive full sort on busy routers.
+	top_lines=$(printf '%s\n' "$top_lines" | awk '
+		$1 ~ /^[0-9]+$/ && $2 ~ /^[0-9]+([.][0-9]+)?$/ { pid[++n]=$1; cpu[n]=$2+0 }
+		END {
+			for (i=1; i<=n && i<=32; i++) {
+				best=0
+				for (j=1; j<=n; j++) if (!used[j] && (!best || cpu[j]>cpu[best])) best=j
+				if (!best) break
+				used[best]=1
+				printf "%s\t%.2f\n", pid[best], cpu[best]
+			}
+		}
+	' 2>/dev/null)
+fi
+
+top_json='['
+top_first=1
+top_count=0
+while IFS="$(printf '\t')" read -r pid cpu; do
+	case "$pid:$cpu" in
+		[0-9]*:[0-9]*|[0-9]*:[0-9]*.*) ;;
+		*) continue ;;
+	esac
+	# Read only comm: top's COMMAND column can contain private arguments.
+	name=$(cat "/proc/$pid/comm" 2>/dev/null) || continue
+	case "$name" in ps|top|timeout|busybox|gwrt-navbar-sta*|awk|sort|head) continue ;; esac
+	[ -n "$name" ] || continue
+	name_json=$(json_escape "$name")
+	if [ "$top_first" -eq 1 ]; then
+		top_first=0
+	else
+		top_json="$top_json,"
+	fi
+	top_json="$top_json{\"pid\":\"$pid\",\"name\":\"$name_json\",\"cpu\":$cpu}"
+	top_count=$((top_count + 1))
+	[ "$top_count" -lt 3 ] || break
+done <<EOF
+$top_lines
+EOF
+top_json="$top_json]"
+
+# Local resolver health. Judge nslookup by exit status and its failure text:
+# the "Server/Address" header is printed even for a failed lookup, so the old
+# address-line grep reported success while the resolver was broken.
+dns_target='example.com'
+dns_ok=null
+nslookup=''
+for candidate in /usr/bin/nslookup /bin/nslookup /usr/sbin/nslookup; do
+	if [ -x "$candidate" ]; then nslookup="$candidate"; break; fi
+done
+if [ -n "$nslookup" ]; then
+	dns_rc=0
+	dns_output=$(run_timeout 5 "$nslookup" "$dns_target" 127.0.0.1 2>&1) || dns_rc=$?
+	if [ "$dns_rc" -eq 0 ] \
+		&& ! printf '%s\n' "$dns_output" | grep -Eiq "can't resolve|can't find|timed out|no servers|connection refused|SERVFAIL|NXDOMAIN"; then
+		dns_ok=true
+	else
+		dns_ok=false
+	fi
+fi
+
+# Fixed HTTP connectivity check, with an ICMP fallback when no fetch client is
+# installed. A missing probe binary is reported as unknown rather than failed.
+external_target='http://connectivitycheck.gstatic.com/generate_204'
+external_ok=null
+external_method=null
+fetcher=''
+for candidate in /usr/bin/uclient-fetch /bin/uclient-fetch /usr/bin/wget /bin/wget; do
+	if [ -x "$candidate" ]; then fetcher="$candidate"; break; fi
+done
+if [ -n "$fetcher" ]; then
+	if run_timeout 5 "$fetcher" -q -O /dev/null "$external_target" >/dev/null 2>&1; then
+		external_ok=true
+		external_method='http'
+	else
+		external_ok=false
+		external_method='http'
+	fi
+fi
+if [ "$external_ok" != true ] && command -v ping >/dev/null 2>&1; then
+	if run_timeout 4 ping -c 1 -W 1 1.1.1.1 >/dev/null 2>&1; then
+		external_ok=true
+		external_method='icmp'
+	elif [ "$external_ok" = null ]; then
+		external_ok=false
+		external_method='icmp'
+	fi
+fi
+external_method_json=null
+if [ "$external_method" != null ] && [ -n "$external_method" ]; then
+	external_method_json="\"$(json_escape "$external_method")\""
+fi
+
+# ---- 出口公网 IP（带缓存：成功 10 分钟，失败 2 分钟，避免每轮外连） ----
+public_ip=''
+ip_cache=/tmp/.gwrt-public-ip
+c_ip=''; c_ts=0
+if [ -r "$ip_cache" ]; then
+	read -r c_ip c_ts < "$ip_cache" 2>/dev/null || true
+	case "$c_ts" in ''|*[!0-9]*) c_ts=0 ;; esac
+fi
+ip_age=$((sampled - c_ts))
+if [ -n "$c_ip" ] && [ "$c_ts" -gt 0 ] && [ "$ip_age" -lt 120 ]; then
+	[ "$c_ip" = '-' ] || public_ip=$c_ip
+elif [ -n "$c_ip" ] && [ "$c_ts" -gt 0 ] && [ "$ip_age" -lt 600 ]; then
+	[ "$c_ip" = '-' ] || public_ip=$c_ip
+fi
+if [ -z "$public_ip" ] && { [ "$c_ip" != '-' ] || [ "$ip_age" -ge 120 ]; }; then
+	for ip_url in 'https://api.ipify.org' 'https://ipinfo.io/ip'; do
+		for fetcher in /usr/bin/curl /usr/bin/uclient-fetch /bin/uclient-fetch; do
+			[ -x "$fetcher" ] || continue
+			case "$fetcher" in
+				*curl) ip_out=$(run_timeout 4 "$fetcher" -s -m 3 --noproxy '*' "$ip_url" 2>/dev/null) ;;
+				*) ip_out=$(run_timeout 4 "$fetcher" -q -T 3 -O - "$ip_url" 2>/dev/null) ;;
+			esac
+			ip_out=$(printf '%s' "$ip_out" | tr -d ' \t\r\n')
+			case "$ip_out" in
+				''|*[!0-9a-fA-F:.]*) continue ;;
+			esac
+			if printf '%s' "$ip_out" | grep -Eq '^((25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9]?[0-9])\.){3}(25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9]?[0-9])$|^[0-9a-fA-F]{0,4}(:[0-9a-fA-F]{0,4}){2,7}$'; then
+				public_ip=$ip_out
+				break
+			fi
+		done
+		[ -n "$public_ip" ] && break
+	done
+	if [ -n "$public_ip" ]; then
+		printf '%s %s\n' "$public_ip" "$sampled" > "$ip_cache" 2>/dev/null || true
+	else
+		printf '%s %s\n' '-' "$sampled" > "$ip_cache" 2>/dev/null || true
+	fi
+fi
+public_ip_json=null
+[ -n "$public_ip" ] && public_ip_json="\"$(json_escape "$public_ip")\""
+
+printf '{"version":1,"sampled":%s,"uptime":%s,"process_count":%s,"load1":%s,"top_processes":%s,"dns":{"ok":%s,"target":"%s","method":"local"},"external":{"ok":%s,"target":"%s","method":%s},"public_ip":%s}\n' \
+	"$sampled" "$uptime" "$process_count" "$load1" "$top_json" "$dns_ok" "$(json_escape "$dns_target")" \
+	"$external_ok" "$(json_escape "$external_target")" "$external_method_json" "$public_ip_json"
