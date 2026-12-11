@@ -6,13 +6,13 @@ on:
       config:
         description: '要编译的配置文件 (configs/config.zte-*.conf)'
         required: true
-        default: 'configs/config.zte-261211-01-big'
+        default: 'configs/config.zte-261212-01-big'
         type: choice
         options:
-          - configs/config.zte-261211-01-big
-          - configs/config.zte-261211-01-nohonk
-          - configs/config.zte-261211-01-small
-          - configs/config.zte-261211-01-all
+          - configs/config.zte-261212-01-big
+          - configs/config.zte-261212-01-nohonk
+          - configs/config.zte-261212-01-small
+          - configs/config.zte-261212-01-all
 
 permissions:
   contents: read
