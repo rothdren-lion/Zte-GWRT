@@ -13,6 +13,11 @@ on:
           - configs/config.zte-261212-01-nohonk
           - configs/config.zte-261212-01-small
           - configs/config.zte-261212-01-all
+      target:
+        description: '编译目标（默认 world；调试单包用 package/honk/compile V=s）'
+        required: false
+        default: 'world'
+        type: string
 
 permissions:
   contents: read
@@ -54,6 +59,24 @@ jobs:
           done
           command -v llvm-strip && llvm-strip --version | head -1
 
+      - name: Prepare honk Rust toolchains
+        run: |
+          # 版本与 honk 源码内的 rust-toolchain.toml / .github/ci/pins.env 对齐
+          rustup toolchain install 1.99.1 --profile minimal --component rustfmt --component clippy
+          rustup target add x86_64-unknown-linux-musl aarch64-unknown-linux-musl --toolchain 1.99.1
+          rustup toolchain install nightly-2026-10-20 --profile minimal --component rust-src --component llvm-tools
+          rustup target add x86_64-unknown-linux-musl aarch64-unknown-linux-musl --toolchain nightly-2026-10-20
+          version=$(sed -n 's/^BPF_LINKER_VERSION=//p' package/honk/src/.github/ci/pins.env)
+          sha=$(sed -n 's/^BPF_LINKER_SHA256=//p' package/honk/src/.github/ci/pins.env)
+          mkdir -p "${CARGO_HOME:-$HOME/.cargo}/bin"
+          archive="$RUNNER_TEMP/bpf-linker.tar.zst"
+          curl -fsSL --retry 3 -o "$archive" \
+            "https://github.com/aya-rs/bpf-linker/releases/download/v$version/bpf-linker-x86_64-unknown-linux-musl.tar.zst"
+          echo "$sha  $archive" | sha256sum -c -
+          zstd -dc "$archive" | tar -xf - -C "${CARGO_HOME:-$HOME/.cargo}/bin"
+          bpf-linker --version
+          cargo --version; rustc --version
+
       - name: Prepare config
         run: |
           cp '${{ inputs.config }}' .config
@@ -90,7 +113,7 @@ jobs:
       - name: Build firmware
         run: |
           set -o pipefail
-          make -j$(nproc) world 2>&1 | tee build.log
+          make -j$(nproc) ${{ inputs.target }} 2>&1 | tee build.log
 
       - name: Collect artifacts
         if: always()
