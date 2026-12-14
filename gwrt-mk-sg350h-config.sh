@@ -174,6 +174,13 @@ for p in \
 	add_pkg "$p"
 done
 
+echo "[zte] ZTE Mesh (1905.1 / EasyMesh / FTTR 控制器):"
+for p in \
+	zte-meshd \
+	luci-app-zte-mesh ; do
+	add_pkg "$p"
+done
+
 echo "[zte] GWRT 广告拦截与 agent:"
 for p in \
 	gwrt-tv-adblock \
