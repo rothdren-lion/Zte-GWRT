@@ -8,10 +8,10 @@
     "firewall",
     "gwrt",
     "network",
-    "system",
-    "wireless",
     "pon",
-    "pon_wan"
+    "pon_wan",
+    "system",
+    "wireless"
    ],
    "file": {
     "/usr/libexec/syslog-wrapper": [
@@ -112,24 +112,39 @@
     ],
     "/usr/libexec/gwrt-traffic-daily read": [
      "exec"
+    ],
+    "/usr/libexec/gwrt-nat-status": [
+     "exec"
+    ],
+    "/usr/libexec/gwrt-nat-status detect": [
+     "exec"
+    ],
+    "/usr/libexec/gwrt-tempinfo": [
+     "exec"
+    ],
+    "/usr/sbin/zte-pon-mgr status-json": [
+     "exec"
+    ],
+    "/usr/sbin/ponctl --device pon status --json": [
+     "exec"
     ]
    },
    "ubus": {
     "file": [
-     "read",
      "exec",
-     "stat",
-     "list"
+     "list",
+     "read",
+     "stat"
     ],
     "system": [
-     "info",
-     "board"
+     "board",
+     "info"
     ],
     "iwinfo": [
-     "info",
      "assoclist",
-     "freqlist",
      "countrylist",
+     "freqlist",
+     "info",
      "txpowerlist"
     ],
     "network.device": [
@@ -143,30 +158,30 @@
      "status"
     ],
     "luci": [
+     "getBoardJSON",
+     "getBuiltinEthernetPorts",
      "getCPUBench",
      "getCPUUsage",
-     "getTempInfo",
+     "getConntrackList",
+     "getInitList",
+     "getNetworkDevices",
      "getOnlineUsers",
      "getRealtimeStats",
-     "getConntrackList",
-     "getVersion",
+     "getTempInfo",
      "getUnixtime",
-     "getBuiltinEthernetPorts",
-     "getBoardJSON",
-     "getInitList",
-     "getNetworkDevices"
+     "getVersion"
     ],
     "luci-rpc": [
-     "getNetworkDevices",
-     "getWirelessDevices",
      "getDHCPLeases",
+     "getDUIDHints",
      "getHostHints",
-     "getDUIDHints"
+     "getNetworkDevices",
+     "getWirelessDevices"
     ],
     "luci.bandix": [
-     "getStatus",
      "getConnection",
      "getDnsStats",
+     "getStatus",
      "getTopTalkers"
     ],
     "luci.bandix_plus": [
@@ -177,10 +192,10 @@
      "common"
     ],
     "appfilter": [
+     "app_list",
      "class_list",
      "dev_list",
-     "get_all_users",
-     "app_list"
+     "get_all_users"
     ],
     "podmanmarket": [
      "list"
@@ -194,9 +209,26 @@
      "topology"
     ],
     "luci.pon-info": [
-     "status",
+     "clear",
      "record",
-     "clear"
+     "status"
+    ],
+    "luci.zte_mesh": [
+     "get_dashboard",
+     "get_diag",
+     "get_config"
+    ],
+    "luci.zte-pon": [
+     "status_json"
+    ],
+    "luci.tyfza1-pon": [
+     "status"
+    ],
+    "gwrt-dns": [
+     "urls"
+    ],
+    "gwrt-dpi": [
+     "apps"
     ]
    }
   },
@@ -207,9 +239,9 @@
     "firewall",
     "gwrt",
     "network",
-    "wireless",
     "pon",
-    "pon_wan"
+    "pon_wan",
+    "wireless"
    ],
    "file": {
     "/usr/libexec/gwrt-coremark start": [
@@ -251,13 +283,13 @@
      "reboot"
     ],
     "uci": [
-     "get",
-     "set",
      "add",
-     "delete",
-     "commit",
      "apply",
-     "reload_config"
+     "commit",
+     "delete",
+     "get",
+     "reload_config",
+     "set"
     ],
     "file": [
      "exec"
@@ -268,6 +300,9 @@
     "network.wireless": [
      "down",
      "up"
+    ],
+    "luci.zte_mesh": [
+     "mesh_action"
     ]
    }
   }
