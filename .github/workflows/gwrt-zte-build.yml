@@ -9,6 +9,7 @@ on:
         default: 'configs/config.zte-261212-01-big'
         type: choice
         options:
+          - configs/config.zte-261221-01-f7005mv3
           - configs/config.zte-261212-02-big
           - configs/config.zte-261212-02-nohonk
           - configs/config.zte-261212-01-big
