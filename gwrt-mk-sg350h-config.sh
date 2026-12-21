@@ -150,6 +150,7 @@ unset_opt() {
 echo "[zte] GWRT 主题与依赖:"
 for p in \
 	luci-theme-gwrt \
+	luci-app-gwrt-hosts \
 	gwrt-wifi-defaults ; do
 	add_pkg "$p"
 done
@@ -360,7 +361,7 @@ need_opt() {
 }
 
 for p in \
-	luci-theme-gwrt bandix-plus gwrt-agent gwrt-tv-adblock \
+	luci-theme-gwrt luci-app-gwrt-hosts bandix-plus gwrt-agent gwrt-tv-adblock \
 	luci-app-easytier luci-app-route-tool luci-app-pon-info luci-app-ddns ddns-scripts \
 	coremark \
 	dnsmasq-full firewall4 ip-full ; do
