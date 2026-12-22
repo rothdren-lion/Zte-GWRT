@@ -1,0 +1,12 @@
+#!/bin/sh
+# Keep the legacy hidden-mesh default in sync with the main Wi-Fi SSID.
+[ -f /etc/config/zte_mesh ] || exit 0
+cur_mid="$(uci -q get zte_mesh.global.mesh_id)"
+if [ -z "$cur_mid" ] || [ "$cur_mid" = 'ZWRT-11S-BACKHAUL' ]; then
+	cur_ssid="$(uci -q get zte_mesh.global.ssid)"
+	[ -n "$cur_ssid" ] || cur_ssid='gwrt-mesh'
+	uci -q set zte_mesh.global.mesh_id="$cur_ssid"
+	uci -q commit zte_mesh
+	chmod 0600 /etc/config/zte_mesh 2>/dev/null || true
+fi
+exit 0

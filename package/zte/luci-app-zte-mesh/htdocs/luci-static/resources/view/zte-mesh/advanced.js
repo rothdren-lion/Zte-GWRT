@@ -52,7 +52,7 @@ return view.extend({
 			[ '36', '40', '44', '48', '149', '153', '157', '161' ].map(function(c) {
 				return E('option', { 'value': c, 'selected': String(cfg.backhaul_channel || '36') === c ? 'selected' : null }, '5G 非 DFS 信道 ' + c);
 			}));
-		var meshIdIn = E('input', { 'class': 'zmesh-input', 'value': cfg.mesh_id || 'ZWRT-11S-BACKHAUL', 'disabled': disAttr });
+		var meshIdIn = E('input', { 'class': 'zmesh-input', 'value': cfg.mesh_id || cfg.ssid || 'gwrt-mesh', 'placeholder': '默认跟随主 Wi-Fi SSID', 'disabled': disAttr });
 		var meshKeyIn = E('input', { 'class': 'zmesh-input', 'type': 'password', 'value': cfg.mesh_key || '', 'placeholder': '8~63 位密钥，留空保持原随机高强度密钥', 'disabled': disAttr });
 		var meshRssiIn = E('input', { 'class': 'zmesh-input', 'type': 'number', 'min': '-95', 'max': '-40', 'value': String(cfg.mesh_rssi_threshold || -78), 'disabled': disAttr });
 		var woeChk = E('input', { 'type': 'checkbox', 'checked': cfg.woe_offload !== false ? 'checked' : null, 'disabled': disAttr });

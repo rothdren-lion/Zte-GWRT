@@ -1156,7 +1156,7 @@ function load_config() {
 		backhaul_mode: g.backhaul_mode || 'auto',
 		backhaul_band: g.backhaul_band || '5g',
 		backhaul_channel: g.backhaul_channel || '36',
-		mesh_id: g.mesh_id || 'ZWRT-11S-BACKHAUL',
+		mesh_id: (g.mesh_id && g.mesh_id != 'ZWRT-11S-BACKHAUL') ? g.mesh_id : (g.ssid || 'gwrt-mesh'),
 		mesh_key: g.mesh_key || '',
 		mesh_rssi_threshold: +(g.mesh_rssi_threshold || -78),
 		woe_offload: g.woe_offload != '0',
