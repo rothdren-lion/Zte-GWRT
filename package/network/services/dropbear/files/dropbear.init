@@ -265,12 +265,17 @@ dropbear_instance()
 		# src/sysoptions.h
 		local DROPBEAR_MAX_PORTS=10
 
-		local a n if_ipaddrs
+		local a n if_ipaddrs tries
 		for n in ${Interface} ; do
 			[ -n "$n" ] || continue
 
-			if_ipaddrs=
+			tries=5
 			network_get_ipaddrs_all if_ipaddrs "$n"
+			while [ -z "${if_ipaddrs}" ] && [ "${tries}" -gt 0 ]; do
+				sleep 1
+				network_get_ipaddrs_all if_ipaddrs "$n"
+				tries=$((tries - 1))
+			done
 			[ -n "${if_ipaddrs}" ] || {
 				logger -s -t "${NAME}" -p daemon.err \
 				  "Network interface '$n' has no suitable IP address(es)!"

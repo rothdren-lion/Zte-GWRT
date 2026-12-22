@@ -1,0 +1,10 @@
+#!/bin/sh
+# luci-mod-status installs /etc/init.d/client-limits which invokes ubus without
+# redirecting stdout; procd then logs the JSON reply as an error line at boot.
+# Redirect output so successful/failed restore do not spam procd logs.
+f=/etc/init.d/client-limits
+[ -f "$f" ] || exit 0
+if grep -q 'ubus call luci.client-limits restore' "$f" && ! grep -q '>/dev/null' "$f"; then
+	sed -i 's#^\([[:space:]]*ubus call luci\.client-limits restore .*\)$#\1 >/dev/null 2>\&1 || true#' "$f"
+fi
+exit 0

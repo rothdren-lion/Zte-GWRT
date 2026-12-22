@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# Persistent default-off PON optical module master switch (preinit gate).
+# Persistent PON optical module master switch (preinit gate; factory default ON).
 #
 # kmodloader autoloads npu-pon from /etc/modules.d/32-zte-npu-pon during
 # S10boot before /etc/init.d/zte-pond (S45) runs.  The npu-pon driver defaults
@@ -9,10 +9,10 @@
 # config_generate finishes (82_config_generate), this hook syncs the autoload
 # line with pon.main.enabled before kmodloader runs:
 #
-#   - pon.main.enabled == 1: load npu-pon with disable_tx=0 (keeping any
-#     saved initial_mode=... parameter intact);
-#   - pon.main.enabled == 0 or missing: load npu-pon with disable_tx=1 so the
-#     optical transmitter stays dark across cold boots and reboots.
+#   - pon.main.enabled == 1 (or unset): load npu-pon with disable_tx=0
+#     (keeping any saved initial_mode=... parameter intact);
+#   - pon.main.enabled == 0/false/no/off/disabled: load npu-pon with
+#     disable_tx=1 so the optical transmitter stays dark across boots.
 
 ZTE_PON_OPTICAL_CFG=/etc/config/pon
 ZTE_PON_OPTICAL_MOD_FILE=/etc/modules.d/32-zte-npu-pon
@@ -24,8 +24,8 @@ zte_pon_optical_is_on() {
 	[ -x /sbin/uci ] || return 1
 	enabled="$(/sbin/uci -q get pon.main.enabled 2>/dev/null || true)"
 	case "$enabled" in
-		1|true|yes|on|enabled) return 0 ;;
-		*) return 1 ;;
+		0|false|no|off|disabled) return 1 ;;
+		*) return 0 ;;
 	esac
 }
 

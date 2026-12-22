@@ -8,6 +8,7 @@ URL2='https://cdn.jsdelivr.net/gh/ittuann/GitHub-IP-hosts@main/hosts'
 CRON_FILE=/etc/crontabs/root
 CRON_LINE='30 10 * * 1 /usr/libexec/gwrt-hosts cron'
 ERR=/tmp/gwrt-hosts.last_error
+FETCH_ERR=download_failed
 
 log() { logger -t gwrt-hosts "$@" 2>/dev/null || true; }
 
@@ -32,16 +33,30 @@ valid_hosts() {
 }
 
 fetch_hosts() {
-	local out="$1" tmp="$1.$$" url
+	local out="$1" tmp="$1.$$" url rc=0
 	for url in "$URL1" "$URL2"; do
 		rm -f "$tmp" "$tmp.n"
+		FETCH_ERR=network_error
 		if command -v curl >/dev/null 2>&1; then
 			curl -4 -fsSL --connect-timeout 5 --max-time 15 -o "$tmp" "$url" >/dev/null 2>&1
+			rc=$?
+			case "$rc" in
+				0) ;;
+				6) FETCH_ERR=dns_failed ;;
+				7) FETCH_ERR=connect_failed ;;
+				22) FETCH_ERR=http_error ;;
+				28) FETCH_ERR=timeout ;;
+				35|51|60) FETCH_ERR=tls_error ;;
+				*) FETCH_ERR=network_error ;;
+			esac
 		elif command -v uclient-fetch >/dev/null 2>&1; then
 			uclient-fetch -4 -T 15 -O "$tmp" "$url" >/dev/null 2>&1
+			[ $? -eq 0 ] || FETCH_ERR=network_error
 		elif command -v wget >/dev/null 2>&1; then
 			wget -4 -q -T 15 -O "$tmp" "$url" >/dev/null 2>&1
+			[ $? -eq 0 ] || FETCH_ERR=network_error
 		else
+			FETCH_ERR=fetch_tool_missing
 			return 1
 		fi
 		if [ -f "$tmp" ]; then
@@ -52,6 +67,7 @@ fetch_hosts() {
 			printf '%s\n' "$url" > "$out.url"
 			return 0
 		fi
+		[ "$FETCH_ERR" = network_error ] && FETCH_ERR=invalid_hosts
 		rm -f "$tmp"
 	done
 	rm -f "$tmp" "$tmp.n"
@@ -137,16 +153,25 @@ emit_status() {
 		"$ok" "$en" "$active" "$hb" "$SYNCED_AT" "$ENTRIES" "$SRC" "$err"
 }
 
-clear_error() { rm -f "$ERR"; }
-set_error() { printf '%s\n' "$1" > "$ERR"; log "error: $1"; }
+clear_error() {
+	[ -s "$ERR" ] && log "sync recovered"
+	rm -f "$ERR"
+}
+set_error() {
+	local msg="$1" old=""
+	old="$(cat "$ERR" 2>/dev/null || true)"
+	printf '%s\n' "$msg" > "$ERR"
+	[ "$old" = "$msg" ] || log "error: $msg"
+}
 
 do_sync() {
 	local content="/tmp/gwrt-hosts.dl.$$" urlfile="/tmp/gwrt-hosts.dl.$$.url" count epoch url rc
 	enabled || { set_error disabled; emit_status 0 disabled; rm -f "$content" "$urlfile"; return 1; }
 	rm -f "$content" "$urlfile"
 	if ! fetch_hosts "$content"; then
-		set_error download_failed
-		emit_status 0 download_failed
+		local reason="${FETCH_ERR:-download_failed}"
+		set_error "$reason"
+		emit_status 0 "$reason"
 		rm -f "$content" "$urlfile"
 		return 1
 	fi
