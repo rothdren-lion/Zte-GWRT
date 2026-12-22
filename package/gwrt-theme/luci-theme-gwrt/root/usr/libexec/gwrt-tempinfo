@@ -49,6 +49,7 @@ function classify(rawName) {
 	if (index(n, 'ssd') >= 0 || index(n, 'disk') >= 0 || index(n, 'sata') >= 0) return 'Storage';
 	if (index(n, 'battery') >= 0 || index(n, 'bat') >= 0) return '电池';
 	if (index(n, 'pmic') >= 0 || index(n, 'pmu') >= 0 || index(n, 'regulator') >= 0) return 'PMIC';
+	if (index(n, 'pvt') >= 0 || index(n, 'zx279') >= 0) return 'SoC';
 	if (index(n, 'cpu') >= 0 || index(n, 'soc') >= 0 || index(n, 'core') >= 0 ||
 	    index(n, 'pkg') >= 0 || index(n, 'package') >= 0 || index(n, 'k10temp') >= 0 ||
 	    index(n, 'coretemp') >= 0 || index(n, 'acpitz') >= 0 || index(n, 'arm') >= 0)
@@ -116,7 +117,26 @@ function ponctlPath() {
 	return null;
 }
 
+function readZtePonTemps() {
+	let out = [];
+	for (let path in ['/usr/sbin/zte-ponctl', '/usr/bin/zte-ponctl']) {
+		let usable = false;
+		try { usable = fs.access(path, 'x'); }
+		catch (e) { usable = false; }
+		if (!usable) continue;
+		let raw = runCmd('timeout 2 ' + path + ' status-json');
+		if (!length(raw)) raw = runCmd('timeout 2 ' + path + ' status --json');
+		let tm = match(raw, /"optical"\s*:\s*\{[^{}]*"temp_c"\s*:\s*(-?[0-9]+(\.[0-9]+)?)/);
+		if (!tm) tm = match(raw, /"temp_c"\s*:\s*(-?[0-9]+(\.[0-9]+)?)/);
+		if (tm) push(out, { device: 'pon', temp: +tm[1] });
+		break;
+	}
+	return out;
+}
+
 function readPonTemps() {
+	let zteOut = readZtePonTemps();
+	if (length(zteOut)) return zteOut;
 	let out = [];
 	let pctl = ponctlPath();
 	if (pctl) {

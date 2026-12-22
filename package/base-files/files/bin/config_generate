@@ -92,12 +92,12 @@ generate_static_network() {
 
 addr_offset=2
 generate_network() {
-	local ports device macaddr protocol type ipaddr netmask vlan
+	local ports device macaddr protocol type ipaddr netmask vlan auto vlan_filtering
 	local bridge=$2
 
 	json_select network
 		json_select "$1"
-			json_get_vars device macaddr metric protocol ipaddr netmask vlan
+			json_get_vars device macaddr metric protocol ipaddr netmask vlan auto vlan_filtering
 			json_get_values ports ports
 		json_select ..
 	json_select ..
@@ -116,6 +116,7 @@ generate_network() {
 			set network.@device[-1].name='br-$1'
 			set network.@device[-1].type='bridge'
 		EOF
+		[ -n "$vlan_filtering" ] && uci -q set network.@device[-1].vlan_filtering="$vlan_filtering"
 		for port in $ports; do uci add_list network.@device[-1].ports="$port"; done
 		[ -n "$macaddr" ] && {
 			for port in $ports; do
@@ -158,12 +159,13 @@ generate_network() {
 		set network.$1.metric='$metric'
 		set network.$1.proto='none'
 	EOF
+	[ -n "$auto" ] && uci -q set network.$1.auto="$auto"
 
 	case "$protocol" in
 		static)
 			local ipad netm prefix
 			case "$1" in
-				lan) ipad=${ipaddr:-"192.168.1.1"} ;;
+				lan) ipad=${ipaddr:-"192.168.3.3"} ;;
 				*) ipad=${ipaddr:-"192.168.$((addr_offset++)).1"} ;;
 			esac
 
@@ -313,7 +315,7 @@ generate_static_system() {
 	uci -q batch <<-EOF
 		delete system.@system[0]
 		add system system
-		set system.@system[-1].hostname='ZWRT'
+		set system.@system[-1].hostname='GWRT'
 		set system.@system[-1].timezone='GMT0'
 		set system.@system[-1].zonename='UTC'
 		set system.@system[-1].ttylogin='0'

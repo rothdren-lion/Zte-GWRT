@@ -54,7 +54,7 @@ lan_ipv4() {
 	addr=$("$UCI_BIN" -q get network.lan.ipaddr 2>/dev/null | head -n 1)
 	addr=${addr%%/*}
 	if valid_ipv4 "$addr"; then printf '%s' "$addr"; return 0; fi
-	printf '192.168.1.1'
+	printf '192.168.3.3'
 }
 
 lan_ipv6_list() {

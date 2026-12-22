@@ -162,6 +162,17 @@ discover_direct_ports() {
 	printf '%s|%s' "$wan_port" "$ports"
 }
 
+has_pon_hardware() {
+	[ -d /proc/device-tree/soc/ethernet@19000000/pon ] || \
+	[ -d /proc/device-tree/soc/nppt@19000000/pon ] || \
+	[ -d /sys/firmware/devicetree/base/soc/ethernet@19000000/pon ] || \
+	[ -d /sys/firmware/devicetree/base/soc/nppt@19000000/pon ]
+}
+
+lan_auto=1
+[ -e /proc/device-tree/chosen/zte,sg351-safe-network ] || \
+[ -e /proc/device-tree/chosen/zte,onu-safe-network ] && lan_auto=0
+
 board_config_update
 
 if is_dsa_router_topology; then
@@ -203,15 +214,17 @@ if is_dsa_router_topology; then
 		wan_dev="$switch_wan"
 	fi
 
-	ucidef_set_interfaces_lan_wan "$lan_devs" "$wan_dev"
+	ucidef_set_interface "lan" device "$lan_devs" protocol "static" ipaddr "192.168.3.3" netmask "255.255.255.0" auto "$lan_auto" vlan_filtering "0"
+	ucidef_set_interface_wan "$wan_dev"
 else
 	result="$(discover_direct_ports)"
 	wan_dev="${result%%|*}"
 	lan_devs="${result#*|}"
+	ucidef_set_interface "lan" device "$lan_devs" protocol "static" ipaddr "192.168.3.3" netmask "255.255.255.0" auto "$lan_auto" vlan_filtering "0"
 	if [ -n "$wan_dev" ]; then
-		ucidef_set_interfaces_lan_wan "$lan_devs" "$wan_dev"
-	else
-		ucidef_set_interface_lan "$lan_devs"
+		ucidef_set_interface_wan "$wan_dev"
+	elif has_pon_hardware; then
+		ucidef_set_interface "wan" device "pon" protocol "pppoe"
 	fi
 fi
 
