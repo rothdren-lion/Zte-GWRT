@@ -3,6 +3,20 @@
 GWRT theme and package set on the ZTE target. This repository is based on
 `fxfall/ZWRT`; upstream ImmortalWrt repositories are not modified.
 
+## 261223-01 全机型配置（ZX279132 + ZX279133 一条线）
+
+- `configs/config.zte-261223-01-all` 使用 `CONFIG_TARGET_ALL_PROFILES=y` +
+  `CONFIG_TARGET_PER_DEVICE_ROOTFS=y`，自动选中 target `zte/zx279133` 下当前全部
+  32 款 ZX279132 / ZX279133 机型；后续上游新增机型也会自动纳入，无需再维护设备列表。
+- 含 BTF / XDP / honk、zmesh、GWRT 主题与 `luci-app-gwrt-hosts`。之前的
+  big/nohonk 拆分不再必要：G7615 v1 已是 12 MiB Syzygy 内核槽，SR1010 U-Boot
+  补丁已移除 8 MiB heap 限制。
+- 重新生成：`VER=YYMMDD-NN MODE=all sh gwrt-mk-sg350h-config.sh`
+- 注意：`IMAGES :=` 的内存版机型（FXM6000/SG651H/SG659HZ/G100S/G7611V2/SR7420）
+  默认不产出 sysupgrade；如需 `initramfs.itb`，在配置中打开
+  `CONFIG_TARGET_ROOTFS_INITRAMFS=y`。SR7420 的 sysupgrade 还需传入
+  `SR7420_UBOOT_BIN` / `SR7420_HEADER_BIN`。
+
 ## 261203-04 test build
 
 Two devices, full package set:

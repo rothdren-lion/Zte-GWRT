@@ -7,14 +7,11 @@
 #   sh gwrt-mk-sg350h-config.sh
 #   VER=261130-01 sh gwrt-mk-sg350h-config.sh
 #   MODE=test sh gwrt-mk-sg350h-config.sh   # star_sg350h + zte_f7005mv3
-#   MODE=all  sh gwrt-mk-sg350h-config.sh   # 全部 15 个机型（统一 GWRT 模板）
+#   MODE=all  sh gwrt-mk-sg350h-config.sh   # 全部 ZX279132/ZX279133 机型（ALL_PROFILES 自动全选，含 BTF/honk）
 #
-# 机型（target zte / zx279133，全部 15 个）：
-#   star_sg350h, zte_f7005mv3, zte_g7615,
-#   zte_zxslc-sr1010, zte_zxslc-sr1010-max,
-#   zte_f7005tv3, zte_f7015tv3, zte_f7015uv3b, zte_f7615uv3b,
-#   zte_g7615av5, zte_g7615v2, zte_g7715v5,
-#   cmdc_hx5-9salite, skyworth_sk-d840n, skyworth_sk-d849n-cu
+# 机型：target zte / zx279133 下全部 ZX279132 + ZX279133 机型。
+#   MODE=all 使用 CONFIG_TARGET_ALL_PROFILES=y 自动全选（上游新增机型也自动纳入），
+#   不再手工维护设备列表；含 BTF/honk。
 #
 # 插件按 AN7581 光猫配置思路，另加本机要求的：
 #   tv-adblock, easytier, route-tool, pon-info, honk,
@@ -34,20 +31,24 @@ if [ -f "$RUNTIME_UC" ] && ! grep -q "getenv('SERVER_PORT')" "$RUNTIME_UC"; then
 fi
 
 VER=${VER:-$(date +%y%m%d)-01}
-MODE=${MODE:-full}
+MODE=${MODE:-all}
+ALL_PROFILES=0
 case "$MODE" in
 full) DEF_DEVICES="star_sg350h zte_f7005mv3 zte_zxslc-sr1010-max" ;;
-small) DEF_DEVICES="zte_g7615 zte_zxslc-sr1010" ;;
-nohonk) DEF_DEVICES="zte_g7615 zte_zxslc-sr1010" ;;
+small|nohonk) DEF_DEVICES="zte_g7615 zte_zxslc-sr1010" ;;
 test) DEF_DEVICES="star_sg350h zte_f7005mv3" ;;
-all) DEF_DEVICES="star_sg350h zte_f7005mv3 zte_g7615 zte_zxslc-sr1010 zte_zxslc-sr1010-max cmdc_hx5-9salite skyworth_sk-d840n skyworth_sk-d849n-cu zte_f7005tv3 zte_f7015tv3 zte_f7015uv3b zte_f7615uv3b zte_g7615av5 zte_g7615v2 zte_g7715v5" ;;
+all) DEF_DEVICES=""; ALL_PROFILES=1 ;;
 *) echo "ERROR: MODE=$MODE (full|small|nohonk|test|all)" >&2; exit 1 ;;
 esac
 OUT=${OUT:-$TOP/configs/config.zte-$VER-$MODE}
 BAK="$TOP/.config.bak-$(date +%Y%m%d-%H%M%S)"
 
 SUB=${SUB:-zx279133}
-DEVICES=${DEVICES:-$DEF_DEVICES}
+if [ -n "${DEVICES:-}" ]; then
+	ALL_PROFILES=0
+else
+	DEVICES="$DEF_DEVICES"
+fi
 
 echo "==> 模式: $MODE"
 echo "==> 目标: zte / $SUB"
@@ -82,9 +83,13 @@ CONFIG_LUCI_LANG_zh_Hans=y
 CONFIG_PACKAGE_luci=y
 EOF
 
-for d in $DEVICES; do
-	echo "CONFIG_TARGET_DEVICE_zte_${SUB}_DEVICE_${d}=y" >>"$OUT"
-done
+if [ "$ALL_PROFILES" = 1 ]; then
+	echo "CONFIG_TARGET_ALL_PROFILES=y" >>"$OUT"
+else
+	for d in $DEVICES; do
+		echo "CONFIG_TARGET_DEVICE_zte_${SUB}_DEVICE_${d}=y" >>"$OUT"
+	done
+fi
 
 cp "$OUT" "$TOP/.config"
 
@@ -175,10 +180,9 @@ for p in \
 	add_pkg "$p"
 done
 
-echo "[zte] ZTE Mesh (1905.1 / EasyMesh / FTTR 控制器):"
+echo "[zte] ZMesh (1905.1 / EasyMesh / FTTR 控制器):"
 for p in \
-	zte-meshd \
-	luci-app-zte-mesh ; do
+	luci-app-zmesh ; do
 	add_pkg "$p"
 done
 
@@ -287,6 +291,7 @@ for p in \
 	dnsmasq-full \
 	firewall4 \
 	ip-full \
+	iwinfo \
 	kmod-zram \
 	zram-swap \
 	block-mount \

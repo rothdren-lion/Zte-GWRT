@@ -6,9 +6,10 @@ on:
       config:
         description: '要编译的配置文件 (configs/config.zte-*.conf)'
         required: true
-        default: 'configs/config.zte-261212-01-big'
+        default: 'configs/config.zte-261223-01-all'
         type: choice
         options:
+          - configs/config.zte-261223-01-all
           - configs/config.zte-261222-03-nohonk
           - configs/config.zte-261222-02-nohonk
           - configs/config.zte-261222-01-f7005mv3
@@ -126,7 +127,7 @@ jobs:
         run: |
           mkdir -p artifacts/packages
           if [ -d bin/targets/zte/zx279133 ]; then
-            cp -v bin/targets/zte/zx279133/*.bin bin/targets/zte/zx279133/*.json \
+            cp -v bin/targets/zte/zx279133/*.bin bin/targets/zte/zx279133/*.itb bin/targets/zte/zx279133/*.json \
               bin/targets/zte/zx279133/sha256sums artifacts/ 2>/dev/null || true
             cp -v bin/targets/zte/zx279133/packages/*.apk artifacts/packages/ 2>/dev/null || true
           fi
